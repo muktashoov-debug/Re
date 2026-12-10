@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, note = "Waiting for RE2 Co-op HUNK..." }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, note = "Waiting for RE2 Co-op HUNK..." }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -71,7 +71,8 @@ local function local_packet(api)
     local room = type(rooms) == "table" and tostring(rooms[1] or "") or ""
     return { seq = NET.seq, room = room, buttons = buttons, lx = lx, ly = ly, rx = rx, ry = ry,
         px = pos and pos.x or 0, py = pos and pos.y or 0, pz = pos and pos.z or 0,
-        qw = rot and rot.w or 1, qx = rot and rot.x or 0, qy = rot and rot.y or 0, qz = rot and rot.z or 0 }
+        qw = rot and rot.w or 1, qx = rot and rot.x or 0, qy = rot and rot.y or 0, qz = rot and rot.z or 0,
+        mx = NET.mouse_x, my = NET.mouse_y }
 end
 
 local function neutral_fill(V)
@@ -86,15 +87,33 @@ local function install_remote_input(api)
     st.kbm2_fill = function(V)
         local R = NET.remote
         if not R or os.clock() - NET.last_remote_at > 0.5 then neutral_fill(V); return end
-        local bits = 0
-        for _, kind in ipairs(R.buttons or {}) do
-            if kind == 131072 then bits = bits | 16384
-            elseif kind ~= 524288 and st.kbm2 and st.kbm2.mask then bits = bits | (st.kbm2.mask(kind) or 0) end
+        local pressed = {}
+        for _, kind in ipairs(R.buttons or {}) do pressed[kind] = true end
+        if pressed[256] and pressed[8192] then
+            if pressed[64] then pressed[8192] = nil else pressed[256] = nil end
         end
-        V.lx, V.ly, V.rx, V.ry = R.lx or 0, R.ly or 0, R.rx or 0, R.ry or 0
+        pressed[524288] = nil
+        local bits = 0
+        if pressed[131072] then pressed[131072] = nil; bits = bits | 16384 end
+        for kind in pairs(pressed) do
+            if st.kbm2 and st.kbm2.mask then bits = bits | (st.kbm2.mask(kind) or 0) end
+        end
+        V.lx, V.ly, V.rx, V.ry = R.lx or 0, R.ly or 0, 0, 0
         V.b = bits
         V.lt = (bits & 512) ~= 0 and 1 or 0
         V.rt = (bits & 2048) ~= 0 and 1 or 0
+    end
+    -- Feed remote mouse / right-stick movement into the mod's direct aim path.
+    st.kbm2_turn = function()
+        local R = NET.remote
+        if not R or os.clock() - NET.last_remote_at > 0.5 then return 0, 0, false end
+        local dx = (R.mx or 0) + (R.rx or 0) * 8
+        local dy = (R.my or 0) + (R.ry or 0) * 8
+        R.mx, R.my = 0, 0
+        if st.invert_x then dx = -dx end
+        if st.invert_y then dy = -dy end
+        local k = 0.0022 * (st.kbm_sens or 1)
+        return -dx * k, -dy * k, dx ~= 0 or dy ~= 0
     end
     NET.installed = true
 end
@@ -141,11 +160,41 @@ local function tick()
         NET.remote = nil
     else NET.note = "Remote controls active" end
 
+    -- Correct large simulation drift using the remote player's position.
+    if NET.remote and NET.frame % 30 == 0 and NET.remote.room == local_room then
+        safe(function()
+            local xf = st.hunk:call("get_Transform")
+            local p = xf:call("get_Position")
+            local dx, dy, dz = p.x - NET.remote.px, p.y - NET.remote.py, p.z - NET.remote.pz
+            if dx * dx + dy * dy + dz * dz > 4.0 then
+                st.pin = nil
+                st.warp_go(st.hunk,
+                    Vector3f.new(NET.remote.px, NET.remote.py, NET.remote.pz),
+                    Quaternion.new(NET.remote.qw or 1, NET.remote.qx or 0, NET.remote.qy or 0, NET.remote.qz or 0))
+            end
+        end)
+    end
+
     NET.seq = NET.seq + 1
-    safe(json.dump_file, OUT, local_packet(api))
+    local packet = local_packet(api)
+    NET.mouse_x, NET.mouse_y = 0, 0
+    safe(json.dump_file, OUT, packet)
+end
+
+local function accumulate_mouse()
+    local td = NET.mouse_td
+    if not td then td = sdk.find_type_definition("via.hid.MouseDevice"); NET.mouse_td = td end
+    local method = td and td:get_method("get_MergedDevice")
+    local mouse = method and method:call(nil)
+    local delta = mouse and mouse:call("get_DeltaPosition")
+    if delta then
+        NET.mouse_x = math.max(-400, math.min(400, NET.mouse_x + delta.x))
+        NET.mouse_y = math.max(-400, math.min(400, NET.mouse_y + delta.y))
+    end
 end
 
 re.on_frame(function()
+    safe(accumulate_mouse)
     local ok, err = pcall(tick)
     if not ok then NET.note = "Bridge error: " .. tostring(err) end
 end)
