@@ -1,34 +1,38 @@
-# RE2 LAN Co-op — development branch
+# RE2 LAN Co-op — development prototype
 
-This branch is an experimental network layer for the existing RE2 Coop HUNK mod.
+Experimental two-PC LAN layer built on the uploaded RE2 Coop HUNK v1.6.1 script.
 
-## What this prototype does
+## Prototype features
 
-- Adds a native Win64 UDP transport DLL for REFramework.
-- Uses a shared room key and a direct LAN host/client connection.
-- Exchanges small JSON snapshots through REFramework's data folder.
-- Replays the remote player's mapped input into the local HUNK player-2 controller path.
-- Sends movement axes, action buttons, room identifier and player transform.
+- Native Win64 UDP transport loaded by REFramework.
+- Direct host/client connection over the same local network.
+- Replication of the remote player's mapped actions and analog movement into the local HUNK player-2 input path.
+- Remote mouse/right-stick aiming.
+- Room check and occasional position correction.
 
-## Current limitations
+## Important limits
 
-This is not yet a complete multiplayer release. Enemy health/AI, item ownership, inventory, puzzle state, door state, cutscenes, save progression, death/revive and network recovery are not authoritative or fully synchronized. Both PCs should use matching game builds, matching HUNK mod files, the same campaign/save state and the same room name. This transport is intended for a trusted local network only; do not expose it to the public internet.
+This is not a finished multiplayer release. Enemy health and AI, item ownership, inventory, puzzle state, door state, cutscenes, save progression, death/revive and reconnect recovery are not yet authoritative or fully synchronized. Both PCs must use matching game builds, matching HUNK files, the same campaign/save state and the same room key. Use on a trusted LAN only; do not expose UDP 27020 to the public internet.
 
-The uploaded main script reports st.MOD_VERSION = "1.6.1". Its header comment still says "1.5.2-Revised"; the install-check script also expects 1.6.1.
+The HUNK script reports MOD_VERSION 1.6.1. Its old header comment says 1.5.2-Revised, but the internal version and install-check script both report 1.6.1.
 
-## Build
+## Build and validation
 
-GitHub Actions builds re2coop_net.dll for Windows x64. Download the re2coop-net-win64 artifact from the workflow run.
+The GitHub Actions workflow:
+- checks the bridge Lua syntax with Lua 5.4;
+- compiles the native transport for Windows x64;
+- packages the install folder as the re2coop-lan-install artifact.
 
 ## Install
 
-1. Install matching REFramework and the HUNK co-op mod on both PCs.
-2. Put re2coop_net.dll in reframework/plugins/.
-3. The install package places re2coop_net.lua in reframework/autorun/.
-4. The install package includes the matching HUNK main/check scripts and the small API export needed by the bridge.
-5. Start the game once; the bridge creates re2coop_net_config.ini in reframework/data/.
+1. Open the Actions tab and download the latest successful re2coop-lan-install artifact.
+2. Extract the ZIP into the RE2 game root folder. It includes the network DLL, Lua bridge, patched HUNK main script, install-check script, controller helper and font.
+3. Start the game on both PCs and load the same save.
+4. Confirm the RE2 Co-op install check reports no errors.
 
 ## Configure
+
+Edit reframework/data/re2coop_net_config.ini on both PCs.
 
 Host PC:
 enabled=1
@@ -44,11 +48,12 @@ host_ip=HOST_LAN_IPV4
 port=27020
 room=RE2LAN
 
-Both PCs must use exactly the same room value. Allow the mod through Windows Firewall on the host for private networks. The client connects to the host's local IPv4 address. No Steam or Radmin VPN is used for a same-LAN connection.
+Replace HOST_LAN_IPV4 with the host PC's local IPv4 address. Both PCs must use the same room value. Allow RE2 through Windows Firewall on the host for private networks. No Steam or Radmin VPN is used for a same-LAN connection.
 
-## Test order
+## First test
 
-1. Confirm both transport status panels report a link.
-2. Confirm both characters are in the same room.
-3. Test movement, camera, aiming and firing with one player at a time.
-4. Test enemy damage and inventory only after input replication is stable.
+1. Open REFramework > Script Generated UI > RE2 LAN Co-op.
+2. Confirm the host and client status panels report a link.
+3. Confirm both players are in the same room.
+4. Test walking, turning, aiming and firing one player at a time.
+5. Do not treat enemy damage, inventory or story progression as synchronized yet.
