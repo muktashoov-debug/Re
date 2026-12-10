@@ -149,7 +149,7 @@ SOCKET open_socket(const Config& c, sockaddr_in& target, bool& target_valid) {
 
 void worker() {
     wchar_t module_path[32768]{};
-    GetModuleFileNameW(g_module, module_path, static_cast<DWORD>(std::size(module_path)));
+    GetModuleFileNameW(g_module, module_path, static_cast<DWORD>(_countof(module_path)));
     const auto framework = std::filesystem::path(module_path).parent_path().parent_path();
     g_data = framework / L"data";
     g_config = g_data / L"re2coop_net_config.ini";
@@ -166,7 +166,7 @@ void worker() {
     bool have_config = false;
     SOCKET sock = INVALID_SOCKET;
     sockaddr_in target{}, peer{};
-    bool target_valid = false, peer_valid = false, have_rx_seq = false;
+    bool target_valid = false, peer_valid = false, have_rx_seq = false, received_any = false;
     uint32_t sequence = 0, last_rx_seq = 0;
     auto last_peer = std::chrono::steady_clock::now();
     auto next_send = last_peer, next_status = last_peer;
@@ -176,7 +176,7 @@ void worker() {
         const Config current = read_config();
         if (!have_config || current != active) {
             if (sock != INVALID_SOCKET) { closesocket(sock); sock = INVALID_SOCKET; }
-            active = current; have_config = true; peer_valid = false; target_valid = false; have_rx_seq = false;
+            active = current; have_config = true; peer_valid = false; target_valid = false; have_rx_seq = false; received_any = false;
             if (active.enabled) {
                 sock = open_socket(active, target, target_valid);
                 if (sock == INVALID_SOCKET) {
@@ -213,7 +213,7 @@ void worker() {
                     peer = from; peer_valid = true; log_line("Client connected from " + ip_text(peer));
                 }
                 if (!active.host || same_endpoint(from, peer)) {
-                    last_rx_seq = h.sequence; have_rx_seq = true; last_peer = std::chrono::steady_clock::now();
+                    last_rx_seq = h.sequence; have_rx_seq = true; received_any = true; last_peer = std::chrono::steady_clock::now();
                     write_atomic(g_in, std::string(buffer + sizeof(WireHeader), h.payload_size));
                 }
             }
@@ -244,7 +244,7 @@ void worker() {
             std::string status = active.host
                 ? (peer_valid ? "HOST: connected to " + ip_text(peer) : "HOST: waiting for player 2")
                 : "CLIENT: sending to " + active.host_ip;
-            if (last_peer.time_since_epoch().count() != 0 && now - last_peer < std::chrono::seconds(3)) status += " | link OK";
+            if (received_any && now - last_peer < std::chrono::seconds(3)) status += " | link OK";
             write_status(status);
         }
     }
