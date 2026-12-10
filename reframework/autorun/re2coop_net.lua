@@ -173,8 +173,9 @@ local function tick()
     install_remote_input(api)
     if not st.p2_src or st.p2_src.uid ~= "re2net" then
         st.p2_src = { kind = "kbm", uid = "re2net", name = "Network player" }
-        st.p2_pick = "re2net"
+        st.p2_pick, st.p2_uid = "re2net", "re2net"
     end
+    st.p2_dev = st.pad and st.pad.vpad or st.p2_dev
 
     local local_room = ""
     local rooms = safe(st.player_rooms)
