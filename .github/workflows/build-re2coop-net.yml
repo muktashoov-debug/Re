@@ -1,0 +1,23 @@
+name: Build RE2 LAN transport
+on:
+  push:
+    branches: [re2-lan-coop-prototype]
+    paths:
+      - "re2coop_net/**"
+      - ".github/workflows/build-re2coop-net.yml"
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S re2coop_net -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: re2coop-net-win64
+          path: build/Release/re2coop_net.dll
+          if-no-files-found: error
