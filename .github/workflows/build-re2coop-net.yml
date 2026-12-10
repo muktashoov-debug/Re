@@ -5,6 +5,13 @@ on:
     paths:
       - "re2coop_net/**"
       - "reframework/autorun/re2coop_net.lua"
+      - "re2coop_main.lua"
+      - "re2coop_check.lua"
+      - "re2coop_pads.dll"
+      - "re2coop_ui.ttf"
+      - "re2coop_ui_LICENSE_OFL.txt"
+      - "re2coop_net_config.example.ini"
+      - "README_RE2_LAN.md"
       - ".github/workflows/build-re2coop-net.yml"
   workflow_dispatch:
 jobs:
