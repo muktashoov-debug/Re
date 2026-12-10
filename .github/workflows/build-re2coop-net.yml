@@ -12,6 +12,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: step-security/msvc-dev-cmd@v1
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "5.4.9"
+      - name: Check Lua syntax
+        run: luac -p reframework/autorun/re2coop_net.lua
       - name: Configure
         run: cmake -S re2coop_net -B build -A x64
       - name: Build
