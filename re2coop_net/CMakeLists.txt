@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(re2coop_net LANGUAGES CXX)
+add_library(re2coop_net SHARED re2coop_net.cpp)
+target_compile_features(re2coop_net PRIVATE cxx_std_17)
+target_link_libraries(re2coop_net PRIVATE ws2_32)
+set_target_properties(re2coop_net PROPERTIES PREFIX "" OUTPUT_NAME "re2coop_net")
