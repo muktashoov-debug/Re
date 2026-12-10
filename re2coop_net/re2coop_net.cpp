@@ -93,7 +93,12 @@ std::string read_outgoing() {
         f.seekg(0, std::ios::beg);
         std::string s(static_cast<size_t>(n), '\0');
         f.read(s.data(), n);
-        if (!f || s.empty() || s.front() != '{' || s.back() != '}') return {};
+        if (!f) return {};
+        const auto first = s.find_first_not_of(" \t\r\n");
+        const auto last = s.find_last_not_of(" \t\r\n");
+        if (first == std::string::npos || last == std::string::npos) return {};
+        s = s.substr(first, last - first + 1);
+        if (s.empty() || s.front() != '{' || s.back() != '}') return {};
         return s;
     } catch (...) { return {}; }
 }
