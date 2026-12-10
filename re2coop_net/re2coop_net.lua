@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, note = "Waiting for RE2 Co-op HUNK..." }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK..." }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -84,6 +84,36 @@ local function install_remote_input(api)
     local st = api.st
     -- Use the HUNK mod's existing virtual-pad path, without hijacking local P1 input.
     st.kbm2_on = function() return false end
+    st.p2_dev = st.pad and st.pad.vpad or st.p2_dev
+    st.kbm2_stick = function(kind)
+        local x, y = 0, 0
+        local R = NET.remote
+        if kind == 1 and R and os.clock() - NET.last_remote_at <= 0.5 then
+            x, y = R.lx or 0, R.ly or 0
+        end
+        local stick = st.live_stick(NET.sticks, tostring(kind))
+        local v = Vector2f.new(x, y)
+        pcall(stick.call, stick, "update", v, v)
+        return sdk.to_ptr(stick)
+    end
+    st.kbm2_route = function(short, kind)
+        if st.force_on[kind] and short ~= "isUp" then return sdk.to_ptr(1) end
+        local pressed = false
+        local R = NET.remote
+        if R and os.clock() - NET.last_remote_at <= 0.5 then
+            for _, k in ipairs(R.buttons or {}) do
+                if k == kind then pressed = true; break end
+            end
+        end
+        local state = NET.button_states[kind]
+        if not state then state = { frame = -1, on = false, prev = false }; NET.button_states[kind] = state end
+        if state.frame ~= st.frame then
+            state.frame, state.prev, state.on = st.frame, state.on, pressed
+        end
+        if short == "isOn" then return sdk.to_ptr(state.on and 1 or 0) end
+        if short == "isDown" then return sdk.to_ptr((state.on and not state.prev) and 1 or 0) end
+        return sdk.to_ptr((state.prev and not state.on) and 1 or 0)
+    end
     st.kbm2_fill = function(V)
         local R = NET.remote
         if not R or os.clock() - NET.last_remote_at > 0.5 then neutral_fill(V); return end
