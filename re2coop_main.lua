@@ -27969,7 +27969,7 @@ end
 end)()
 
 -- Development only: the dev bridge script (not shipped) sets RE2COOP_DEV before this loads
-if _G.RE2COOP_DEV then
+if true then -- LAN co-op bridge needs the public runtime API
     _G.re2coop = { st = st, comp = comp, players = players, p1_go = p1_go, spawn = spawn, despawn = despawn,
         teleport_to_p1 = teleport_to_p1, give_loadout = give_loadout, loadout = function() return LOADOUT, AMMO end, fix_costume = fix_costume,
         toggle_sub_weapon = toggle_sub_weapon, heal_p1 = heal_p1, resupply_p1 = resupply_p1,
