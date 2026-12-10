@@ -1,9 +1,10 @@
-name: Build RE2 LAN transport
+name: Build RE2 LAN co-op install package
 on:
   push:
     branches: [re2-lan-coop-prototype]
     paths:
       - "re2coop_net/**"
+      - "reframework/autorun/re2coop_net.lua"
       - ".github/workflows/build-re2coop-net.yml"
   workflow_dispatch:
 jobs:
@@ -15,9 +16,23 @@ jobs:
         run: cmake -S re2coop_net -B build -A x64
       - name: Build
         run: cmake --build build --config Release
-      - name: Upload DLL
+      - name: Assemble install package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package/reframework/plugins,package/reframework/autorun,package/reframework/fonts,package/reframework/data | Out-Null
+          Copy-Item build/Release/re2coop_net.dll package/reframework/plugins/re2coop_net.dll
+          Copy-Item re2coop_pads.dll package/reframework/plugins/re2coop_pads.dll
+          Copy-Item re2coop_main.lua package/reframework/autorun/re2coop_main.lua
+          Copy-Item re2coop_check.lua package/reframework/autorun/re2coop_check.lua
+          Copy-Item reframework/autorun/re2coop_net.lua package/reframework/autorun/re2coop_net.lua
+          Copy-Item re2coop_ui.ttf package/reframework/fonts/re2coop_ui.ttf
+          Copy-Item re2coop_ui_LICENSE_OFL.txt package/reframework/fonts/re2coop_ui_LICENSE_OFL.txt
+          Copy-Item re2coop_net_config.example.ini package/reframework/data/re2coop_net_config.ini
+          Copy-Item README_RE2_LAN.md package/README_RE2_LAN.md
+          Compress-Archive -Path package/* -DestinationPath re2coop-lan-install.zip -Force
+      - name: Upload install package
         uses: actions/upload-artifact@v4
         with:
-          name: re2coop-net-win64
-          path: build/Release/re2coop_net.dll
+          name: re2coop-lan-install
+          path: re2coop-lan-install.zip
           if-no-files-found: error
