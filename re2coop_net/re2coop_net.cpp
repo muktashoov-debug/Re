@@ -15,6 +15,7 @@
 #pragma comment(lib, "Ws2_32.lib")
 
 namespace {
+// LAN-only transport for the RE2 HUNK input replication prototype.
 std::atomic<bool> g_stop{false};
 HMODULE g_module{};
 
