@@ -24,8 +24,8 @@ GitHub Actions builds re2coop_net.dll for Windows x64. Download the re2coop-net-
 
 1. Install matching REFramework and the HUNK co-op mod on both PCs.
 2. Put re2coop_net.dll in reframework/plugins/.
-3. Put re2coop_net.lua in reframework/autorun/.
-4. This branch exports the small re2coop API from re2coop_main.lua.
+3. The install package places re2coop_net.lua in reframework/autorun/.
+4. The install package includes the matching HUNK main/check scripts and the small API export needed by the bridge.
 5. Start the game once; the bridge creates re2coop_net_config.ini in reframework/data/.
 
 ## Configure
