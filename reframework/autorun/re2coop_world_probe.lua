@@ -185,6 +185,9 @@ local function run()
     local types = {
         "app.ropeway.EnemyManager",
         "app.ropeway.enemy.EmCommonContext",
+        "app.ropeway.enemy.EnemyThinkBehavior",
+        "app.ropeway.enemy.em0000.Em0000ThinkBase",
+        "app.ropeway.enemy.em0000.Em0000Think",
         "app.ropeway.EnemyController",
         "app.ropeway.EnemyHitPointController",
         "app.Collision.HitController.DamageInfo",
