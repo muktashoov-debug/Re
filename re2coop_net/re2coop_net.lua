@@ -249,6 +249,18 @@ local function apply_remote_doors(api, packet)
     if count > 512 then NET.seen_door_events = {} end
 end
 
+local function guid_text(value)
+    if not value then return "" end
+    local a = safe(function() return value:get_field("mData1") end)
+    local b = safe(function() return value:get_field("mData2") end)
+    local d = safe(function() return value:get_field("mData3") end)
+    if a == nil or b == nil or d == nil then return "" end
+    local bytes = {}
+    for i = 0, 7 do bytes[#bytes + 1] = safe(function() return value:get_field("mData4_" .. i) end) or 0 end
+    return string.format("%08x-%04x-%04x-%02x%02x-%02x%02x-%02x%02x%02x%02x",
+        a, b, d, bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8])
+end
+
 -- World-item phase: observe SetItem.setVanish near a player, then remove the
 -- matching item on the peer by GameObject name + nearest world position.
 local function item_near_player(api, pos)
@@ -278,10 +290,12 @@ local function install_item_sync(api)
             if not pos or not item_near_player(api, pos) then return end
             local name = go:call("get_Name")
             if type(name) ~= "string" or name == "" then return end
+            local save = safe(function() return item:call("get_SaveData") end)
+            local guid = guid_text(save and safe(function() return save:get_field("ItemPositionGuid") end))
             NET.item_event_seq = NET.item_event_seq + 1
             NET.item_events[#NET.item_events + 1] = {
                 id = tostring(NET.local_role) .. ":" .. tostring(NET.item_event_seq),
-                name = name, x = pos.x, y = pos.y, z = pos.z
+                guid = guid, name = name, x = pos.x, y = pos.y, z = pos.z
             }
             while #NET.item_events > 12 do table.remove(NET.item_events, 1) end
         end)
@@ -303,8 +317,10 @@ local function apply_remote_items(packet)
                 local go = item:call("get_GameObject")
                 local name = go and go:call("get_Name")
                 local pos = item:call("get_Position")
+                local save = safe(function() return item:call("get_SaveData") end)
+                local guid = guid_text(save and safe(function() return save:get_field("ItemPositionGuid") end))
                 if type(name) == "string" and name ~= "" and pos then
-                    NET.item_list[#NET.item_list + 1] = { name = name, x = pos.x, y = pos.y, z = pos.z, ref = item:add_ref() }
+                    NET.item_list[#NET.item_list + 1] = { guid = guid, name = name, x = pos.x, y = pos.y, z = pos.z, ref = item:add_ref() }
                 end
             end
         end)
@@ -314,13 +330,15 @@ local function apply_remote_items(packet)
         if id ~= "" and not NET.seen_item_events[id] then
             local best, best_d
             for _, item in ipairs(NET.item_list) do
-                if item.name == event.name then
+                local same_guid = type(event.guid) == "string" and event.guid ~= "" and item.guid == event.guid
+                local fallback = (not event.guid or event.guid == "") and item.name == event.name
+                if same_guid or fallback then
                     local dx, dy, dz = item.x - (event.x or 0), item.y - (event.y or 0), item.z - (event.z or 0)
                     local d = dx * dx + dy * dy + dz * dz
-                    if not best_d or d < best_d then best, best_d = item, d end
+                    if same_guid or not best_d or d < best_d then best, best_d = item, d end
                 end
             end
-            if best and best_d < 2.25 then
+            if best and (best.guid == event.guid and event.guid ~= "" or best_d < 2.25) then
                 NET.applying_remote_item = true
                 local ok = pcall(best.ref.call, best.ref, "setVanish")
                 NET.applying_remote_item = false
