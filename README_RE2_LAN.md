@@ -9,10 +9,13 @@ Experimental two-PC LAN layer built on the uploaded RE2 Coop HUNK v1.6.1 script.
 - Replication of the remote player's mapped actions and analog movement into the local HUNK player-2 input path.
 - Remote mouse/right-stick aiming.
 - Room check and occasional position correction.
+- Experimental door-open replay, world-item removal and full inventory snapshots into the remote HUNK.
+- Experimental downward-only HP reconciliation for matching living enemies by persistent GUID.
+- Read-only campaign/cutscene state exchange to detect whether both peers are at the same story event.
 
 ## Important limits
 
-This is not a finished multiplayer release. Enemy health and AI, item ownership, inventory, puzzle state, door state, cutscenes, save progression, death/revive and reconnect recovery are not yet authoritative or fully synchronized. The included world probe only gathers read-only runtime metadata; it does not implement these features. Both PCs must use matching game builds, matching HUNK files, the same campaign/save state and the same room key. Use on a trusted LAN only; do not expose UDP 27020 to the public internet.
+This is not a finished multiplayer release. The experimental door, item, inventory and living-enemy HP features have not been verified with two live game instances. Enemy death, AI, hit reactions, limbs, drops, player health, puzzle flags, cutscene barriers, save progression and revive are not synchronized. The story channel observes and compares state; it does not force story events. Both PCs must use matching game builds, matching HUNK files, the same campaign/save GUID and the same room key. Use on a trusted LAN only; do not expose UDP 27020 to the public internet.
 
 The HUNK script reports MOD_VERSION 1.6.1. Its old header comment says 1.5.2-Revised, but the internal version and install-check script both report 1.6.1.
 
@@ -66,4 +69,4 @@ The optional `re2coop_world_probe.lua` runs once after a player is loaded. It do
 4. Test walking, turning, aiming and firing one player at a time.
 5. Pick up one common ammo item; verify it disappears on both screens and appears in the remote HUNK inventory.
 6. Open one ordinary door and verify the same door opens on the other PC.
-7. Enemy health/AI, puzzle flags, cutscene barriers and save progression are still not synchronized.
+7. Enemy death/AI, puzzle flags, cutscene barriers and save progression are still not synchronized.
