@@ -26,7 +26,9 @@ jobs:
         with:
           luaVersion: "5.4.9"
       - name: Check Lua syntax
-        run: luac -p reframework/autorun/re2coop_net.lua
+        run: |
+          luac -p re2coop_net/re2coop_net.lua
+          luac -p reframework/autorun/re2coop_net.lua
       - name: Check world probe Lua syntax
         run: luac -p reframework/autorun/re2coop_world_probe.lua
       - name: Configure
@@ -41,7 +43,7 @@ jobs:
           Copy-Item re2coop_pads.dll package/reframework/plugins/re2coop_pads.dll
           Copy-Item re2coop_main.lua package/reframework/autorun/re2coop_main.lua
           Copy-Item re2coop_check.lua package/reframework/autorun/re2coop_check.lua
-          Copy-Item reframework/autorun/re2coop_net.lua package/reframework/autorun/re2coop_net.lua
+          Copy-Item re2coop_net/re2coop_net.lua package/reframework/autorun/re2coop_net.lua
           Copy-Item reframework/autorun/re2coop_world_probe.lua package/reframework/autorun/re2coop_world_probe.lua
           Copy-Item re2coop_ui.ttf package/reframework/fonts/re2coop_ui.ttf
           Copy-Item re2coop_ui_LICENSE_OFL.txt package/reframework/fonts/re2coop_ui_LICENSE_OFL.txt
