@@ -265,7 +265,7 @@ local function apply_remote_enemies(packet, local_room)
             if ctrl then
                 pcall(function()
                     if ctrl:call("get_IsLive") ~= true or ctrl:call("get_IsActiveEnemy") ~= true
-                        or ctrl:call("get_NoDamage") == true
+                        or ctrl:call("get_NoDamage") ~= false
                         or ctrl:call("get_KindID") ~= remote.kind
                         or ctrl:call("get_InheritID") ~= remote.inherit then return end
                     local point = ctrl:get_field("<HitPoint>k__BackingField")
