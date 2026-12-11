@@ -287,7 +287,7 @@ local function guid_text(value)
 end
 
 -- World-item phase: observe SetItem.setVanish near a player, then remove the
--- matching item on the peer by GameObject name + nearest world position.
+-- matching item on the peer by persistent ItemPositionGuid (name/position fallback).
 local function item_near_player(api, pos)
     if not pos then return false end
     local function close(go)
