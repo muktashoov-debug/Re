@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, session_id = tostring(os.time()) .. "-" .. string.format("%.6f", os.clock()), last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "", last_hunk_addr = nil, local_story = nil, local_story_sig = "", remote_story_sig = "", last_story_capture_frame = -1 }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "", last_hunk_addr = nil, local_story = nil, local_story_sig = "", remote_story = nil, remote_story_sig = "", last_story_capture_frame = -1 }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -86,7 +86,7 @@ end
 
 local function story_signature(state)
     if type(state) ~= "table" then return "" end
-    local out = { tostring(state.scenario or ""), tostring(state.in_load),
+    local out = { tostring(state.save_guid or ""), tostring(state.scenario or ""), tostring(state.in_load),
         tostring(state.scene_ready), tostring(state.movie) }
     for _, e in ipairs(state.events or {}) do
         out[#out + 1] = table.concat({ tostring(e.id or ""), tostring(e.state or ""),
@@ -104,7 +104,25 @@ local function update_local_story()
         local timeline = sdk.get_managed_singleton("app.ropeway.gamemastering.TimelineEventManager")
         local movies = sdk.get_managed_singleton("app.ropeway.gamemastering.MovieManager")
         if not flow then return nil end
+        local save_guid = safe(function()
+            local g = flow:call("get_SaveGUID")
+            if not g then return "" end
+            local a, b, d = g:get_field("mData1"), g:get_field("mData2"), g:get_field("mData3")
+            local base = tostring(a) .. "-" .. tostring(b) .. "-" .. tostring(d)
+            local bytes = {}
+            for i = 0, 7 do
+                local v = safe(function() return g:get_field("mData4_" .. i) end)
+                if type(v) ~= "number" then return base end
+                bytes[#bytes + 1] = v
+            end
+            if type(a) == "number" and type(b) == "number" and type(d) == "number" then
+                return string.format("%08x-%04x-%04x-%02x%02x-%02x%02x-%02x%02x%02x%02x",
+                    a, b, d, bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8])
+            end
+            return base
+        end) or ""
         local result = {
+            save_guid = save_guid,
             scenario = story_int(safe(function() return flow:call("get_CurrentScenarioType") end)),
             in_load = safe(function() return flow:call("get_IsInLoadGameData") end) == true,
             scene_ready = safe(function() return flow:call("get_IsFinishedLoadScene") end) == true,
@@ -525,6 +543,7 @@ local function tick()
     if hunk_addr ~= NET.last_hunk_addr then
         NET.last_hunk_addr = hunk_addr
         NET.remote_inventory_sig = ""
+        NET.remote_story = nil
         NET.remote_story_sig = ""
     end
 
@@ -544,17 +563,28 @@ local function tick()
     local incoming = safe(json.load_file, IN)
     if type(incoming) == "table" and type(incoming.seq) == "number" and incoming.seq ~= NET.last_remote_seq then
         NET.last_remote_seq, NET.last_remote_at, NET.remote = incoming.seq, os.clock(), incoming
-        apply_remote_doors(api, incoming)
-        apply_remote_items(incoming)
-        apply_remote_inventory(api, incoming)
-        NET.remote_story_sig = type(incoming.story) == "table" and story_signature(incoming.story) or ""
+        NET.remote_story = type(incoming.story) == "table" and incoming.story or nil
+        NET.remote_story_sig = NET.remote_story and story_signature(NET.remote_story) or ""
+        local local_save = NET.local_story and NET.local_story.save_guid or ""
+        local remote_save = NET.remote_story and NET.remote_story.save_guid or ""
+        local same_save = local_save ~= "" and remote_save ~= "" and local_save == remote_save
+        if same_save then
+            apply_remote_doors(api, incoming)
+            apply_remote_items(incoming)
+            apply_remote_inventory(api, incoming)
+        end
     end
 
     if os.clock() - NET.last_remote_at > 0.5 then
         NET.remote = nil
         NET.remote_inventory_sig = ""
     end
-    if NET.remote and NET.remote.room ~= "" and local_room ~= "" and NET.remote.room ~= local_room then
+    local local_save = NET.local_story and NET.local_story.save_guid or ""
+    local remote_save = NET.remote_story and NET.remote_story.save_guid or ""
+    if NET.remote and local_save ~= "" and remote_save ~= "" and local_save ~= remote_save then
+        NET.note = "Different saves"
+        NET.remote = nil
+    elseif NET.remote and NET.remote.room ~= "" and local_room ~= "" and NET.remote.room ~= local_room then
         NET.note = "Different rooms: " .. local_room .. " / " .. tostring(NET.remote.room)
         NET.remote = nil
     elseif NET.remote then
