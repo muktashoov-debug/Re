@@ -86,12 +86,12 @@ end
 
 local function story_signature(state)
     if type(state) ~= "table" then return "" end
-    local out = { tostring(state.scenario or ""), tostring(state.location or ""),
-        tostring(state.in_load), tostring(state.scene_ready), tostring(state.movie) }
+    local out = { tostring(state.scenario or ""), tostring(state.in_load),
+        tostring(state.scene_ready), tostring(state.movie) }
     for _, e in ipairs(state.events or {}) do
         out[#out + 1] = table.concat({ tostring(e.id or ""), tostring(e.state or ""),
             tostring(e.order or ""), tostring(e.flow or ""), tostring(e.event_state or ""),
-            tostring(e.frame or ""), tostring(e.play_state or ""), tostring(e.skipped) }, ":")
+            tostring(e.play_state or ""), tostring(e.skipped) }, ":")
     end
     return table.concat(out, "|")
 end
@@ -106,7 +106,6 @@ local function update_local_story()
         if not flow then return nil end
         local result = {
             scenario = story_int(safe(function() return flow:call("get_CurrentScenarioType") end)),
-            location = story_int(safe(function() return flow:call("get_LoadLocation") end)),
             in_load = safe(function() return flow:call("get_IsInLoadGameData") end) == true,
             scene_ready = safe(function() return flow:call("get_IsFinishedLoadScene") end) == true,
             movie = movies and safe(function() return movies:call("get_IsPlayingMovie") end) == true,
