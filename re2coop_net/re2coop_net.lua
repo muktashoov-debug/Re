@@ -425,7 +425,7 @@ local function tick()
     else NET.note = "Remote controls active" end
 
     -- Correct large simulation drift using the remote player's position.
-    if NET.remote and NET.frame % 30 == 0 and NET.remote.room == local_room then
+    if NET.remote and os.clock() - NET.last_remote_at <= 0.5 and NET.frame % 30 == 0 and NET.remote.room == local_room then
         safe(function()
             local xf = st.hunk:call("get_Transform")
             local p = xf:call("get_Position")
