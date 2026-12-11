@@ -169,8 +169,8 @@ local function install_door_sync(api)
     local function capture(args, method_name)
         pcall(function()
             if NET.applying_remote_door then return end
-            if method_name == "setPeeked" and sdk.to_int64(args[2]) == 0 then return end
-            local door = args and args[1]
+            if method_name == "setPeeked" and sdk.to_int64(args[3]) == 0 then return end
+            local door = args and sdk.to_managed_object(args[2])
             if not door then return end
             local go = door:call("get_GameObject")
             local name = go and go:call("get_Name")
@@ -309,7 +309,7 @@ local function install_item_sync(api)
     local ok = pcall(sdk.hook, method, function(args)
         pcall(function()
             if NET.applying_remote_item then return end
-            local item = args and args[1]
+            local item = args and sdk.to_managed_object(args[2])
             if not item then return end
             local go = item:call("get_GameObject")
             if not go then return end
