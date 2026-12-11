@@ -480,6 +480,8 @@ re.on_draw_ui(function()
     if not imgui.tree_node("RE2 LAN Co-op (prototype)") then return end
     imgui.text("Transport: " .. tostring(NET.status or "waiting"))
     imgui.text("Bridge: " .. tostring(NET.note))
+    imgui.text("Hooks: doors=" .. tostring(NET.door_hooked) .. " items=" .. tostring(NET.item_hooked))
+    imgui.text("Queued events: doors=" .. tostring(#NET.door_events) .. " items=" .. tostring(#NET.item_events))
     imgui.text("Config: reframework/data/re2coop_net_config.ini")
     imgui.text("Use the same save, game build, HUNK mod version and room name on both PCs.")
     imgui.text("Experimental: door and world-item removal events; enemy/story/inventory sync is not implemented.")
