@@ -159,6 +159,10 @@ local function update_local_story()
         end
         return result
     end)
+    if type(state) ~= "table" then
+        NET.local_story, NET.local_story_sig = nil, ""
+        return
+    end
     if type(state) == "table" then
         local save_guid = state.save_guid or ""
         if save_guid ~= "" and save_guid ~= NET.local_save_guid then
