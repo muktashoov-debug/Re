@@ -202,6 +202,13 @@ void worker() {
         sockaddr_in from{};
         int from_len = sizeof(from);
         const int got = recvfrom(sock, buffer, sizeof(buffer), 0, reinterpret_cast<sockaddr*>(&from), &from_len);
+        if (!active.host && have_rx_seq &&
+            std::chrono::steady_clock::now() - last_peer >= std::chrono::seconds(8)) {
+            have_rx_seq = false;
+            received_any = false;
+            log_line("Host timed out; accepting a new sequence");
+        }
+
         if (got >= static_cast<int>(sizeof(WireHeader))) {
             WireHeader h{};
             std::memcpy(&h, buffer, sizeof(h));
@@ -216,7 +223,8 @@ void worker() {
 
             if (valid && (!have_rx_seq || static_cast<int32_t>(h.sequence - last_rx_seq) > 0)) {
                 if (active.host && (!peer_valid || std::chrono::steady_clock::now() - last_peer >= std::chrono::seconds(8))) {
-                    peer = from; peer_valid = true; log_line("Client connected from " + ip_text(peer));
+                    peer = from; peer_valid = true; have_rx_seq = false; received_any = false;
+                    log_line("Client connected from " + ip_text(peer));
                 }
                 if (!active.host || same_endpoint(from, peer)) {
                     last_rx_seq = h.sequence; have_rx_seq = true; received_any = true; last_peer = std::chrono::steady_clock::now();
@@ -227,7 +235,8 @@ void worker() {
 
         const auto now = std::chrono::steady_clock::now();
         if (active.host && peer_valid && now - last_peer >= std::chrono::seconds(8)) {
-            peer_valid = false; log_line("Client timed out");
+            peer_valid = false; have_rx_seq = false; received_any = false;
+            log_line("Client timed out");
         }
         if (now >= next_send) {
             next_send = now + std::chrono::milliseconds(50);
