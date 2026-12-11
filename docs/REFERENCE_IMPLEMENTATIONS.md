@@ -63,7 +63,7 @@ The story-first reference separates cutscene observation from coordination. Its 
 1. Keep the existing direct UDP transport. Do not introduce Steam lobby or account dependencies.
 2. Use RE2-specific observation hooks first. Do not mutate world state until a matching local object has been found and its identity is validated.
 3. Begin with a vertical slice: a unique world pickup or door state observed on one peer, transmitted with a stable identity, applied once on the other peer, and verified on both.
-4. Use object name plus room/map identity and position as a provisional identity only. Validate uniqueness in runtime probe output; never use process-local object addresses as cross-PC IDs.
+4. Prefer native persistent IDs: enemy `ContextGUID`, item `ItemPositionGuid`, and door `map:folder_hash:GameObjectName`. Use position only as a guarded fallback. Validate uniqueness in runtime probe output; never use process-local object addresses as cross-PC IDs.
 5. Build the story layer separately from cosmetic/player pose replication. Persistent story flags, puzzle completion, cutscene barriers, room transitions and save checkpoints need a host-authoritative event stream.
 6. Do not claim campaign co-op until the same scenario has been completed on two real game instances with shared items, enemies, doors, puzzles, cutscenes and checkpoint progression.
 
