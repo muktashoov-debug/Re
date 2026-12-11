@@ -87,9 +87,18 @@ local function run()
         "app.ropeway.survivor.Equipment",
         "app.ropeway.gamemastering.ItemManager",
         "app.ropeway.gamemastering.MainFlowManager",
+        "app.ropeway.gamemastering.GameDataManager",
+        "app.ropeway.gamemastering.SaveDataManager",
+        "app.ropeway.gamemastering.ScenarioManager",
+        "app.ropeway.ScenarioManager",
+        "app.ropeway.GameManager",
+        "app.ropeway.gimmick.action.GimmickBase",
+        "app.ropeway.gimmick.action.GimmickSwitchBase",
+        "app.ropeway.gimmick.action.GimmickPuzzleBase",
+        "app.ropeway.gimmick.action.GimmickLeverBase",
+        "app.ropeway.gimmick.action.GimmickLadder",
         "app.ropeway.gui.GUIMaster",
         "app.ropeway.PlayerManager",
-        "app.ropeway.scenario.ScenarioManager",
     }
     for _, name in ipairs(types) do type_dump(name) end
     runtime_dump()
