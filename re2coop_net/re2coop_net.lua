@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1 }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -156,6 +156,7 @@ local function install_door_sync()
     if not td then return end
     local function capture(args)
         pcall(function()
+            if NET.applying_remote_door then return end
             local door = args and args[1]
             if not door then return end
             local go = door:call("get_GameObject")
@@ -164,7 +165,7 @@ local function install_door_sync()
             local pos = door:call("get_Center")
             NET.door_event_seq = NET.door_event_seq + 1
             NET.door_events[#NET.door_events + 1] = {
-                id = NET.door_event_seq, name = name,
+                id = tostring(NET.local_role) .. ":" .. tostring(NET.door_event_seq), name = name,
                 x = pos and pos.x or 0, y = pos and pos.y or 0, z = pos and pos.z or 0
             }
             while #NET.door_events > 8 do table.remove(NET.door_events, 1) end
@@ -219,10 +220,13 @@ local function apply_remote_doors(api, packet)
                         ids[#ids + 1] = type(b) == "number" and b or b:get_field("value__")
                     end
                     if st.area_ready then st.area_ready(ids) end
-                    if door:call("requestOpenByLever", side) == true then
+                    NET.applying_remote_door = true
+                    local opened = door:call("requestOpenByLever", side) == true
+                    if opened then
                         door:call("setOpenSpeed", 1.0)
                         door:set_field("_TimerContactPl", 1.0)
                     end
+                    NET.applying_remote_door = false
                 end)
             end
         end
@@ -249,6 +253,7 @@ local function tick()
     if not cfg.enabled then NET.note = "Disabled. Set enabled=1 in re2coop_net_config.ini."; return end
 
     local st = api.st
+    NET.local_role = cfg.role or "peer"
     if not api.p1_go() then NET.note = "Load a save first."; return end
 
     st.ai, st.split, st.pin = false, false, nil
