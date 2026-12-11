@@ -108,10 +108,18 @@ local function update_local_story()
             local g = flow:call("get_SaveGUID")
             if not g then return "" end
             local a, b, d = g:get_field("mData1"), g:get_field("mData2"), g:get_field("mData3")
+            local base = tostring(a) .. "-" .. tostring(b) .. "-" .. tostring(d)
             local bytes = {}
-            for i = 0, 7 do bytes[#bytes + 1] = g:get_field("mData4_" .. i) end
-            return string.format("%08x-%04x-%04x-%02x%02x-%02x%02x-%02x%02x%02x%02x",
-                a, b, d, bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8])
+            for i = 0, 7 do
+                local v = safe(function() return g:get_field("mData4_" .. i) end)
+                if type(v) ~= "number" then return base end
+                bytes[#bytes + 1] = v
+            end
+            if type(a) == "number" and type(b) == "number" and type(d) == "number" then
+                return string.format("%08x-%04x-%04x-%02x%02x-%02x%02x-%02x%02x%02x%02x",
+                    a, b, d, bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8])
+            end
+            return base
         end) or ""
         local result = {
             save_guid = save_guid,
