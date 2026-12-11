@@ -153,6 +153,17 @@ end
 local function install_door_sync()
     if NET.door_hooked then return end
     local td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickDoorBase")
+    local body_td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickBody")
+    local folder_method = body_td and safe(function() return body_td:get_method("get_FolderHash") end)
+    local map_field = body_td and safe(function() return body_td:get_field("AssignMapID") end)
+    local function door_key(door, name)
+        local map = map_field and safe(function() return map_field:get_data(door) end)
+        local folder = folder_method and safe(function() return folder_method:call(door) end)
+        if type(map) == "number" and type(folder) == "number" then
+            return string.format("%08x:%08x:%s", map, folder, name)
+        end
+        return ""
+    end
     if not td then return end
     local function capture(args)
         pcall(function()
@@ -162,6 +173,7 @@ local function install_door_sync()
             local go = door:call("get_GameObject")
             local name = go and go:call("get_Name")
             if type(name) ~= "string" or name == "" then return end
+            local key = door_key(door, name)
             local center = door:call("get_Center")
             local p1 = api.p1_go()
             local hunk = api.st.hunk
@@ -178,7 +190,7 @@ local function install_door_sync()
             if not pos then return end
             NET.door_event_seq = NET.door_event_seq + 1
             NET.door_events[#NET.door_events + 1] = {
-                id = tostring(NET.local_role) .. ":" .. tostring(NET.door_event_seq), name = name,
+                id = tostring(NET.local_role) .. ":" .. tostring(NET.door_event_seq), key = key, name = name,
                 x = pos.x, y = pos.y, z = pos.z
             }
             while #NET.door_events > 8 do table.remove(NET.door_events, 1) end
@@ -211,7 +223,8 @@ local function apply_remote_doors(api, packet)
                 local go = d:call("get_GameObject")
                 local name = go and go:call("get_Name")
                 if type(name) == "string" and name ~= "" and not NET.door_list[name] then
-                    NET.door_list[name] = d:add_ref()
+                    NET.door_list[door_key(d, name)] = d:add_ref()
+                    if not NET.door_list[name] then NET.door_list[name] = d:add_ref() end
                 end
             end
         end)
@@ -219,7 +232,7 @@ local function apply_remote_doors(api, packet)
     for _, event in ipairs(packet.doors) do
         local id = tostring(event.id or "")
         if id ~= "" and not NET.seen_door_events[id] then
-            local door = NET.door_list[event.name]
+            local door = (event.key and event.key ~= "" and NET.door_list[event.key]) or NET.door_list[event.name]
             if door then
                 local remote_pos = Vector3f.new(event.x or 0, event.y or 0, event.z or 0)
                 local side = safe(function() return door:call("calcSide", remote_pos) end) or 0
