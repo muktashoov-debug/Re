@@ -52,6 +52,8 @@ Replace HOST_LAN_IPV4 with the host PC's local IPv4 address. Both PCs must use t
 
 ## World synchronization diagnostics
 
+Reference research and implementation constraints: [docs/REFERENCE_IMPLEMENTATIONS.md](docs/REFERENCE_IMPLEMENTATIONS.md).
+
 The optional `re2coop_world_probe.lua` runs once after a player is loaded. It does not change the game. It records the exact methods and fields exposed by the installed RE2 build for enemy controllers, pickups, doors, inventory, item manager, scenario manager and cutscene-related managers, plus a small live snapshot. Output: `reframework/data/re2coop_world_probe.txt`. This is used to select build-correct observation hooks before enabling any world-state writes.
 
 ## First test
