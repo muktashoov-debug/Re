@@ -213,6 +213,7 @@ local function run()
         "app.ropeway.gamemastering.MovieManager",
         "app.ropeway.timeline.TimelineContents",
         "app.ropeway.timeline.TimelinePerformance",
+        "app.ropeway.timeline.PerformanceInfo",
         "app.ropeway.gamemastering.GameDataManager",
         "app.ropeway.gamemastering.SaveDataManager",
         "app.ropeway.gamemastering.ScenarioManager",
