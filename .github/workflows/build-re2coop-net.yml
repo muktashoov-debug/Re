@@ -5,6 +5,7 @@ on:
     paths:
       - "re2coop_net/**"
       - "reframework/autorun/re2coop_net.lua"
+      - "reframework/autorun/re2coop_world_probe.lua"
       - "re2coop_main.lua"
       - "re2coop_check.lua"
       - "re2coop_pads.dll"
@@ -25,6 +26,8 @@ jobs:
           luaVersion: "5.4.9"
       - name: Check Lua syntax
         run: luac -p reframework/autorun/re2coop_net.lua
+      - name: Check world probe Lua syntax
+        run: luac -p reframework/autorun/re2coop_world_probe.lua
       - name: Configure
         run: cmake -S re2coop_net -B build -A x64
       - name: Build
@@ -38,6 +41,7 @@ jobs:
           Copy-Item re2coop_main.lua package/reframework/autorun/re2coop_main.lua
           Copy-Item re2coop_check.lua package/reframework/autorun/re2coop_check.lua
           Copy-Item reframework/autorun/re2coop_net.lua package/reframework/autorun/re2coop_net.lua
+          Copy-Item reframework/autorun/re2coop_world_probe.lua package/reframework/autorun/re2coop_world_probe.lua
           Copy-Item re2coop_ui.ttf package/reframework/fonts/re2coop_ui.ttf
           Copy-Item re2coop_ui_LICENSE_OFL.txt package/reframework/fonts/re2coop_ui_LICENSE_OFL.txt
           Copy-Item re2coop_net_config.example.ini package/reframework/data/re2coop_net_config.ini
