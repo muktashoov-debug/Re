@@ -53,6 +53,11 @@ This is an excellent reference for the RT/TDB70 build family, but it is a read-o
 
 The current local probe has been extended to print registered and active enemy GUIDs, kind IDs, inherit IDs, controller presence, live state and HP. It remains read-only. Its output is the gate before any enemy mutation code is added.
 
+
+## Campaign timeline reference (TDB 70)
+
+The story-first reference separates cutscene observation from coordination. Its read-only timeline adapter validates `TimelineEventManager`, `TimelineContents`, `TimelinePerformance`, `MovieManager` and the current `MainFlowManager` load state. It reads the active event ID, flow ID, event state/order, timeline frame/play state, skip permission/state and movie playback. The peer protocol then coordinates a shared occurrence with explicit waiting/playing/ended phases and request/accept/decline decisions; it does not simply force a local skip. This is the model for the campaign layer: first observe the same event/checkpoint on both peers, then add a readiness barrier and host-authoritative decision. Our probe now records these timeline and scenario fields without changing them.
+
 ## Decisions for this project
 
 1. Keep the existing direct UDP transport. Do not introduce Steam lobby or account dependencies.
