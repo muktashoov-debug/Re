@@ -130,7 +130,24 @@ local function runtime_dump()
         add(string.format("Item[%d] name=%s pos=%s guid=%s", i, tostring(name),
             pos and string.format("%.2f,%.2f,%.2f", pos.x, pos.y, pos.z) or "nil", guid_text(guid)))
     end
-    add("Door components=" .. tostring(scene_component_count("app.ropeway.gimmick.action.GimmickDoorBase")))
+    local door_type = "app.ropeway.gimmick.action.GimmickDoorBase"
+    local doors = scene and safe(function() return scene:call("findComponents(System.Type)", sdk.typeof(door_type)) end)
+    local door_count = doors and (safe(function() return doors:call("get_Count") end) or -1) or -1
+    add("Door components=" .. tostring(door_count))
+    local body_td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickBody")
+    local map_field = body_td and safe(function() return body_td:get_field("AssignMapID") end)
+    local folder_method = body_td and safe(function() return body_td:get_method("get_FolderHash") end)
+    for i = 0, math.min(door_count - 1, 7) do
+        local door = safe(function() return doors:call("get_Item", i) end)
+        local go = door and safe(function() return door:call("get_GameObject") end)
+        local name = go and safe(function() return go:call("get_Name") end)
+        local map = door and map_field and safe(function() return map_field:get_data(door) end)
+        local folder = door and folder_method and safe(function() return folder_method:call(door) end)
+        add(string.format("Door[%d] name=%s map=%s folder=%s opened=%s locked=%s",
+            i, tostring(name), tostring(map), tostring(folder),
+            tostring(door and safe(function() return door:call("get_IsOpened") end)),
+            tostring(door and safe(function() return door:call("get_IsLocked") end))))
+    end
     local flow = safe(function() return sdk.get_managed_singleton("app.ropeway.gamemastering.MainFlowManager") end)
     if flow then
         for _, method in ipairs({"get_IsInTitle", "get_IsInLoadGameData", "get_IsFinishedLoadScene",
