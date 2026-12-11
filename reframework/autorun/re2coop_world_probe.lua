@@ -101,15 +101,16 @@ local function runtime_dump()
         local point = ctrl and safe(function() return ctrl:get_field("<HitPoint>k__BackingField") end)
         local think = ctrl and safe(function() return ctrl:get_field("<Think>k__BackingField") end)
         local think_type = think and safe(function() return think:get_type_definition():get_full_name() end)
+        local think_live = think and safe(function() return think:call("get_IsLive") end)
         local hp = point and safe(function() return point:call("get_CurrentHitPoint") end)
         local default_hp = point and safe(function() return point:call("get_DefaultHitPoint") end)
         local dead = point and safe(function() return point:call("get_IsDead") end)
         local id = ctrl and safe(function() return ctrl:get_field("<ContextGUID>k__BackingField") end)
         local name = go and safe(function() return go:call("get_Name") end)
-        add(string.format("ActiveEnemy[%d] guid=%s name=%s kind=%s inherit=%s think=%s live=%s active=%s hp=%s/%s dead=%s",
+        add(string.format("ActiveEnemy[%d] guid=%s name=%s kind=%s inherit=%s think=%s think_live=%s live=%s active=%s hp=%s/%s dead=%s",
             i, guid_text(id), tostring(name),
             tostring(ctrl and safe(function() return ctrl:call("get_KindID") end)),
-            tostring(ctrl and safe(function() return ctrl:call("get_InheritID") end)), tostring(think_type),
+            tostring(ctrl and safe(function() return ctrl:call("get_InheritID") end)), tostring(think_type), tostring(think_live),
             tostring(ctrl and safe(function() return ctrl:call("get_IsLive") end)),
             tostring(ctrl and safe(function() return ctrl:call("get_IsActiveEnemy") end)),
             tostring(hp), tostring(default_hp), tostring(dead)))
