@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, session_id = tostring(os.time()) .. "-" .. string.format("%.6f", os.clock()), last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "", last_hunk_addr = nil }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "", last_hunk_addr = nil, local_story = nil, local_story_sig = "", remote_story_sig = "", last_story_capture_frame = -1 }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -79,8 +79,77 @@ local function update_local_inventory(api)
     end
 end
 
+local function story_int(value)
+    if type(value) == "number" then return value end
+    return value and safe(function() return sdk.to_int64(value) end) or nil
+end
+
+local function story_signature(state)
+    if type(state) ~= "table" then return "" end
+    local out = { tostring(state.scenario or ""), tostring(state.location or ""),
+        tostring(state.in_load), tostring(state.scene_ready), tostring(state.movie) }
+    for _, e in ipairs(state.events or {}) do
+        out[#out + 1] = table.concat({ tostring(e.id or ""), tostring(e.state or ""),
+            tostring(e.order or ""), tostring(e.flow or ""), tostring(e.event_state or ""),
+            tostring(e.frame or ""), tostring(e.play_state or ""), tostring(e.skipped) }, ":")
+    end
+    return table.concat(out, "|")
+end
+
+local function update_local_story()
+    if NET.frame - NET.last_story_capture_frame < 15 then return end
+    NET.last_story_capture_frame = NET.frame
+    local state = safe(function()
+        local flow = sdk.get_managed_singleton("app.ropeway.gamemastering.MainFlowManager")
+        local timeline = sdk.get_managed_singleton("app.ropeway.gamemastering.TimelineEventManager")
+        local movies = sdk.get_managed_singleton("app.ropeway.gamemastering.MovieManager")
+        if not flow then return nil end
+        local result = {
+            scenario = story_int(safe(function() return flow:call("get_CurrentScenarioType") end)),
+            location = story_int(safe(function() return flow:call("get_LoadLocation") end)),
+            in_load = safe(function() return flow:call("get_IsInLoadGameData") end) == true,
+            scene_ready = safe(function() return flow:call("get_IsFinishedLoadScene") end) == true,
+            movie = movies and safe(function() return movies:call("get_IsPlayingMovie") end) == true,
+            events = {}
+        }
+        if timeline then
+            local list = safe(function() return timeline:call("get_ActivateContentsList") end)
+            local count = list and (safe(function() return list:get_size() end) or 0) or 0
+            for i = 0, math.min(count - 1, 7) do
+                local item = safe(function() return list:get_element(i) end)
+                if item then
+                    local event = {
+                        id = story_int(safe(function() return item:call("get_EventID") end)),
+                        state = story_int(safe(function() return item:call("get_CurrentState") end)),
+                        order = story_int(safe(function() return item:call("get_CurrentOrder") end))
+                    }
+                    local performance = safe(function() return item:call("get_Performance") end)
+                    local info = performance and safe(function() return performance:call("get_CurrentEventInfo") end)
+                    if info then
+                        event.flow = safe(function() return info:call("get_FlowID") end)
+                        event.event_state = story_int(safe(function() return info:call("get_State") end))
+                        event.skipped = safe(function() return info:call("get_Skiped") end) == true
+                        local ref = safe(function() return info:call("get_RefTimeline") end)
+                        if ref then
+                            event.frame = safe(function() return ref:call("get_Frame") end)
+                            event.play_state = story_int(safe(function() return ref:call("get_PlayState") end))
+                        end
+                    end
+                    result.events[#result.events + 1] = event
+                end
+            end
+        end
+        return result
+    end)
+    if type(state) == "table" then
+        local sig = story_signature(state)
+        if sig ~= "" then NET.local_story, NET.local_story_sig = state, sig end
+    end
+end
+
 local function local_packet(api)
     update_local_inventory(api)
+    update_local_story()
     local st = api.st
     local input = sdk.get_managed_singleton("app.ropeway.InputSystem")
     local unit = input and safe(function() return input:call("getActiveUserInputUnit") end)
@@ -106,7 +175,7 @@ local function local_packet(api)
     return { seq = NET.seq, room = room, buttons = buttons, lx = lx, ly = ly, rx = rx, ry = ry,
         px = pos and pos.x or 0, py = pos and pos.y or 0, pz = pos and pos.z or 0,
         qw = rot and rot.w or 1, qx = rot and rot.x or 0, qy = rot and rot.y or 0, qz = rot and rot.z or 0,
-        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events, items = NET.item_events, inventory = NET.local_inventory }
+        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events, items = NET.item_events, inventory = NET.local_inventory, story = NET.local_story }
 end
 
 local function neutral_fill(V)
@@ -478,6 +547,7 @@ local function tick()
         apply_remote_doors(api, incoming)
         apply_remote_items(incoming)
         apply_remote_inventory(api, incoming)
+        if type(incoming.story) == "table" then NET.remote_story_sig = story_signature(incoming.story) end
     end
 
     if os.clock() - NET.last_remote_at > 0.5 then
@@ -547,5 +617,10 @@ re.on_draw_ui(function()
     imgui.text("Use the same save, game build, HUNK mod version and room name on both PCs.")
     imgui.text("Experimental: door, world-item removal and inventory snapshots; enemy/story sync is not implemented.")
     imgui.text("Inventory: local=" .. tostring(NET.local_inventory_sig ~= "") .. " remote=" .. tostring(NET.remote_inventory_sig ~= ""))
+    local story_status = "waiting"
+    if NET.local_story_sig ~= "" and NET.remote_story_sig ~= "" then
+        story_status = NET.local_story_sig == NET.remote_story_sig and "matched" or "different"
+    end
+    imgui.text("Story observation: " .. story_status)
     imgui.tree_pop()
 end)
