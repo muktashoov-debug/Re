@@ -1,0 +1,125 @@
+-- RE2 LAN world probe
+-- Read-only REFramework diagnostics for identifying safe story, item, door and enemy hooks.
+-- Writes reframework/data/re2coop_world_probe.txt once a player is loaded. It does not alter game state.
+
+local function safe(fn, ...)
+    local ok, value = pcall(fn, ...)
+    if ok then return value end
+    return nil
+end
+
+local lines = {}
+local function add(s) lines[#lines + 1] = tostring(s) end
+local function type_dump(name)
+    local td = safe(sdk.find_type_definition, name)
+    if not td then add("\nTYPE " .. name .. " [NOT FOUND]"); return end
+    add("\nTYPE " .. name)
+    local methods = safe(function() return td:get_methods() end) or {}
+    local n = 0
+    for _, m in ipairs(methods) do
+        if n >= 180 then add("  ... method limit reached"); break end
+        local params = {}
+        local ptypes = safe(function() return m:get_param_types() end) or {}
+        for _, p in ipairs(ptypes) do
+            params[#params + 1] = safe(function() return p:get_full_name() end) or "?"
+        end
+        add(string.format("  M %s(%s)%s", safe(function() return m:get_name() end) or "?",
+            table.concat(params, ", "), safe(function() return m:is_static() end) and " [static]" or ""))
+        n = n + 1
+    end
+    local fields = safe(function() return td:get_fields() end) or {}
+    n = 0
+    for _, f in ipairs(fields) do
+        if n >= 120 then add("  ... field limit reached"); break end
+        add(string.format("  F %s : %s%s", safe(function() return f:get_name() end) or "?",
+            safe(function() return f:get_type():get_full_name() end) or "?",
+            safe(function() return f:is_static() end) and " [static]" or ""))
+        n = n + 1
+    end
+end
+
+local function scene_component_count(type_name)
+    local scene = safe(function()
+        return sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
+            sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+    end)
+    local list = scene and safe(function() return scene:call("findComponents(System.Type)", sdk.typeof(type_name)) end)
+    return list and (safe(function() return list:call("get_Count") end) or 0) or -1
+end
+
+local function runtime_dump()
+    add("\n=== RUNTIME ===")
+    local pm = safe(function() return sdk.get_managed_singleton("app.ropeway.PlayerManager") end)
+    local p1 = pm and safe(function() return pm:call("get_CurrentPlayer") end)
+    add("PlayerManager current=" .. tostring(p1 and safe(function() return p1:call("get_Name") end) or "nil"))
+    local inv = p1 and safe(function() return p1:call("getComponent(System.Type)", sdk.typeof("app.ropeway.survivor.Inventory")) end)
+    add("P1 Inventory=" .. tostring(inv ~= nil))
+    local em = safe(function() return sdk.get_managed_singleton("app.ropeway.EnemyManager") end)
+    local enemies = em and safe(function() return em:call("get_ActiveEnemyList") end)
+    local count = enemies and (safe(function() return enemies:call("get_Count") end) or -1) or -1
+    add("ActiveEnemyList count=" .. tostring(count))
+    for i = 0, math.min(count - 1, 11) do
+        local ctrl = safe(function() return enemies:call("get_Item", i) end)
+        local go = ctrl and safe(function() return ctrl:call("get_GameObject") end)
+        local hp = go and safe(function()
+            local c = go:call("getComponent(System.Type)", sdk.typeof("app.ropeway.HitPointController"))
+            return c and c:call("get_CurrentHitPoint")
+        end)
+        local name = go and safe(function() return go:call("get_Name") end)
+        add(string.format("Enemy[%d] name=%s live=%s hp=%s", i, tostring(name),
+            tostring(ctrl and safe(function() return ctrl:call("get_IsLive") end)), tostring(hp)))
+    end
+    add("SetItem components=" .. tostring(scene_component_count("app.ropeway.gimmick.action.SetItem")))
+    add("Door components=" .. tostring(scene_component_count("app.ropeway.gimmick.action.GimmickDoorBase")))
+end
+
+local function run()
+    add("RE2 LAN read-only world probe")
+    add("TDB=" .. tostring(safe(sdk.get_tdb_version)))
+    local types = {
+        "app.ropeway.EnemyManager",
+        "app.ropeway.enemy.EmCommonContext",
+        "app.ropeway.HitPointController",
+        "app.ropeway.gimmick.action.SetItem",
+        "app.ropeway.gimmick.action.TriggerKey",
+        "app.ropeway.gimmick.action.GimmickDoorBase",
+        "app.ropeway.survivor.Inventory",
+        "app.ropeway.survivor.Equipment",
+        "app.ropeway.gamemastering.ItemManager",
+        "app.ropeway.gamemastering.MainFlowManager",
+        "app.ropeway.gui.GUIMaster",
+        "app.ropeway.PlayerManager",
+        "app.ropeway.scenario.ScenarioManager",
+    }
+    for _, name in ipairs(types) do type_dump(name) end
+    runtime_dump()
+    local content = table.concat(lines, "\n") .. "\n"
+    local ok = safe(fs.write, "re2coop_world_probe.txt", content)
+    if ok == nil then
+        safe(function() log.error("[re2coop] world probe: failed to write data file") end)
+    else
+        safe(function() log.info("[re2coop] world probe written: reframework/data/re2coop_world_probe.txt") end)
+    end
+end
+
+local finished = false
+re.on_frame(function()
+    if finished then return end
+    local pm = safe(function() return sdk.get_managed_singleton("app.ropeway.PlayerManager") end)
+    local p1 = pm and safe(function() return pm:call("get_CurrentPlayer") end)
+    if p1 == nil then return end
+    finished = true
+    local ok, err = pcall(run)
+    if not ok then
+        safe(function() fs.write("re2coop_world_probe.txt", "Probe error: " .. tostring(err) .. "\n") end)
+    end
+end)
+
+re.on_draw_ui(function()
+    if imgui.tree_node("RE2 LAN World Probe (read-only)") then
+        imgui.text("Collects RE2 item, door, enemy, inventory and story API names.")
+        imgui.text("Output: reframework/data/re2coop_world_probe.txt")
+        imgui.text("No game state is changed.")
+        imgui.tree_pop()
+    end
+end)
