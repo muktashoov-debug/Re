@@ -31,6 +31,12 @@ jobs:
           luac -p reframework/autorun/re2coop_net.lua
       - name: Check world probe Lua syntax
         run: luac -p reframework/autorun/re2coop_world_probe.lua
+      - name: Verify bridge source mirror
+        shell: pwsh
+        run: |
+          $source = Get-Content re2coop_net/re2coop_net.lua -Raw
+          $mirror = Get-Content reframework/autorun/re2coop_net.lua -Raw
+          if ($source -cne $mirror) { throw "Bridge source and autorun mirror differ." }
       - name: Configure
         run: cmake -S re2coop_net -B build -A x64
       - name: Build
