@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK..." }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1 }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -72,7 +72,7 @@ local function local_packet(api)
     return { seq = NET.seq, room = room, buttons = buttons, lx = lx, ly = ly, rx = rx, ry = ry,
         px = pos and pos.x or 0, py = pos and pos.y or 0, pz = pos and pos.z or 0,
         qw = rot and rot.w or 1, qx = rot and rot.x or 0, qy = rot and rot.y or 0, qz = rot and rot.z or 0,
-        mx = NET.mouse_x, my = NET.mouse_y }
+        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events }
 end
 
 local function neutral_fill(V)
@@ -148,6 +148,91 @@ local function install_remote_input(api)
     NET.installed = true
 end
 
+-- Door replication milestone: observe native door-open calls, then replay them by
+-- stable scene GameObject name on the peer. This does not alter local door behavior.
+local function install_door_sync()
+    if NET.door_hooked then return end
+    local td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickDoorBase")
+    if not td then return end
+    local function capture(args)
+        pcall(function()
+            local door = args and args[1]
+            if not door then return end
+            local go = door:call("get_GameObject")
+            local name = go and go:call("get_Name")
+            if type(name) ~= "string" or name == "" then return end
+            local pos = door:call("get_Center")
+            NET.door_event_seq = NET.door_event_seq + 1
+            NET.door_events[#NET.door_events + 1] = {
+                id = NET.door_event_seq, name = name,
+                x = pos and pos.x or 0, y = pos and pos.y or 0, z = pos and pos.z or 0
+            }
+            while #NET.door_events > 8 do table.remove(NET.door_events, 1) end
+        end)
+    end
+    local hooked = false
+    for _, method in ipairs({"requestOpenByLever", "setPeeked"}) do
+        local m = safe(function() return td:get_method(method) end)
+        if m then
+            local ok = pcall(sdk.hook, m, capture, function(ret) return ret end)
+            if ok then hooked = true end
+        end
+    end
+    NET.door_hooked = hooked
+end
+
+local function apply_remote_doors(api, packet)
+    if type(packet.doors) ~= "table" then return end
+    local st = api.st
+    if NET.frame - NET.door_refresh_frame >= 60 then
+        NET.door_refresh_frame = NET.frame
+        NET.door_list = {}
+        pcall(function()
+            local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
+                sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+            local list = scene:call("findComponents(System.Type)",
+                sdk.typeof("app.ropeway.gimmick.action.GimmickDoorBase"))
+            for i = 0, list:call("get_Count") - 1 do
+                local d = list:call("get_Item", i)
+                local go = d:call("get_GameObject")
+                local name = go and go:call("get_Name")
+                if type(name) == "string" and name ~= "" and not NET.door_list[name] then
+                    NET.door_list[name] = d:add_ref()
+                end
+            end
+        end)
+    end
+    for _, event in ipairs(packet.doors) do
+        local id = tostring(event.id or "")
+        if id ~= "" and not NET.seen_door_events[id] then
+            NET.seen_door_events[id] = true
+            local door = NET.door_list[event.name]
+            if door then
+                local remote_pos = Vector3f.new(event.x or 0, event.y or 0, event.z or 0)
+                local side = safe(function() return door:call("calcSide", remote_pos) end) or 0
+                side = side == 1 and 1 or 0
+                safe(function()
+                    local rooms = door:call("get_MyRooms")
+                    local ids = {}
+                    for i = 0, rooms:call("get_Length") - 1 do
+                        local b = rooms:call("GetValue", i)
+                        ids[#ids + 1] = type(b) == "number" and b or b:get_field("value__")
+                    end
+                    if st.area_ready then st.area_ready(ids) end
+                    if door:call("requestOpenByLever", side) == true then
+                        door:call("setOpenSpeed", 1.0)
+                        door:set_field("_TimerContactPl", 1.0)
+                    end
+                end)
+            end
+        end
+    end
+    -- Bound the dedupe table; event IDs are monotonic within each sender session.
+    local count = 0
+    for _ in pairs(NET.seen_door_events) do count = count + 1 end
+    if count > 512 then NET.seen_door_events = {} end
+end
+
 local function tick()
     NET.frame = NET.frame + 1
     if NET.frame % 3 ~= 0 then return end
@@ -171,6 +256,7 @@ local function tick()
     if not st.hunk then NET.note = "Spawning remote HUNK..."; return end
 
     install_remote_input(api)
+    install_door_sync()
     if not st.p2_src or st.p2_src.uid ~= "re2net" then
         st.p2_src = { kind = "kbm", uid = "re2net", name = "Network player" }
         st.p2_pick, st.p2_uid = "re2net", "re2net"
@@ -184,6 +270,7 @@ local function tick()
     local incoming = safe(json.load_file, IN)
     if type(incoming) == "table" and type(incoming.seq) == "number" and incoming.seq ~= NET.last_remote_seq then
         NET.last_remote_seq, NET.last_remote_at, NET.remote = incoming.seq, os.clock(), incoming
+        apply_remote_doors(api, incoming)
     end
 
     if NET.remote and NET.remote.room ~= "" and local_room ~= "" and NET.remote.room ~= local_room then
@@ -208,6 +295,9 @@ local function tick()
 
     NET.seq = NET.seq + 1
     local packet = local_packet(api)
+    -- Keep a short rolling event window so a lost UDP snapshot does not lose a door opening.
+    local newest = NET.door_events[#NET.door_events]
+    if newest and NET.seq % 120 == 0 then NET.door_events = { newest } end
     NET.mouse_x, NET.mouse_y = 0, 0
     safe(json.dump_file, OUT, packet)
 end
