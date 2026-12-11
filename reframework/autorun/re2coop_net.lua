@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, session_id = tostring(os.time()) .. "-" .. string.format("%.6f", os.clock()), last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "", last_hunk_addr = nil, local_story = nil, local_story_sig = "", remote_story = nil, remote_story_sig = "", last_story_capture_frame = -1 }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "", last_hunk_addr = nil, local_story = nil, local_story_sig = "", remote_story = nil, remote_story_sig = "", last_story_capture_frame = -1, local_save_guid = "", remote_save_guid = "" }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -160,6 +160,16 @@ local function update_local_story()
         return result
     end)
     if type(state) == "table" then
+        local save_guid = state.save_guid or ""
+        if save_guid ~= "" and save_guid ~= NET.local_save_guid then
+            NET.local_save_guid = save_guid
+            NET.door_events, NET.item_events = {}, {}
+            NET.seen_door_events, NET.seen_item_events = {}, {}
+            NET.local_inventory, NET.local_inventory_sig = nil, ""
+            NET.last_inventory_capture_frame = -1
+            NET.remote_inventory_sig, NET.remote_story, NET.remote_story_sig = "", nil, ""
+            NET.remote = nil
+        end
         local sig = story_signature(state)
         if sig ~= "" then NET.local_story, NET.local_story_sig = state, sig end
     end
@@ -566,6 +576,12 @@ local function tick()
         NET.last_remote_seq, NET.last_remote_at, NET.remote = incoming.seq, os.clock(), incoming
         NET.remote_story = type(incoming.story) == "table" and incoming.story or nil
         NET.remote_story_sig = NET.remote_story and story_signature(NET.remote_story) or ""
+        local incoming_save = NET.remote_story and NET.remote_story.save_guid or ""
+        if incoming_save ~= "" and incoming_save ~= NET.remote_save_guid then
+            NET.remote_save_guid = incoming_save
+            NET.seen_door_events, NET.seen_item_events = {}, {}
+            NET.remote_inventory_sig = ""
+        end
         local local_save = NET.local_story and NET.local_story.save_guid or ""
         local remote_save = NET.remote_story and NET.remote_story.save_guid or ""
         local same_save = local_save ~= "" and remote_save ~= "" and local_save == remote_save
