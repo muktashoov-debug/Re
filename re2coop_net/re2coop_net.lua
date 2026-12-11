@@ -108,6 +108,7 @@ local function update_local_story()
             local g = flow:call("get_SaveGUID")
             if not g then return "" end
             local a, b, d = g:get_field("mData1"), g:get_field("mData2"), g:get_field("mData3")
+            if a == nil or b == nil or d == nil then return "" end
             local base = tostring(a) .. "-" .. tostring(b) .. "-" .. tostring(d)
             local bytes = {}
             for i = 0, 7 do
@@ -578,10 +579,15 @@ local function tick()
     if os.clock() - NET.last_remote_at > 0.5 then
         NET.remote = nil
         NET.remote_inventory_sig = ""
+        NET.remote_story = nil
+        NET.remote_story_sig = ""
     end
     local local_save = NET.local_story and NET.local_story.save_guid or ""
     local remote_save = NET.remote_story and NET.remote_story.save_guid or ""
-    if NET.remote and local_save ~= "" and remote_save ~= "" and local_save ~= remote_save then
+    if NET.remote and (local_save == "" or remote_save == "") then
+        NET.note = "Waiting for save identity"
+        NET.remote = nil
+    elseif NET.remote and local_save ~= remote_save then
         NET.note = "Different saves"
         NET.remote = nil
     elseif NET.remote and NET.remote.room ~= "" and local_room ~= "" and NET.remote.room ~= local_room then
