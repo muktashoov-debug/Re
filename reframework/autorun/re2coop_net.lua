@@ -200,7 +200,7 @@ local function update_local_enemies()
     if NET.frame - NET.last_enemy_capture_frame < 15 then return end
     NET.last_enemy_capture_frame = NET.frame
     local snapshot = {}
-    pcall(function()
+    local scan_ok = pcall(function()
         local manager = sdk.get_managed_singleton("app.ropeway.EnemyManager")
         local list = manager and manager:call("get_ActiveEnemyList")
         local count = list and list:call("get_Count") or 0
@@ -229,6 +229,7 @@ local function update_local_enemies()
         end
         if list and list:call("get_Count") ~= count then snapshot = {} end
     end)
+    if not scan_ok then snapshot = {} end
     NET.local_enemies = snapshot
 end
 
@@ -243,7 +244,7 @@ local function apply_remote_enemies(packet, local_room)
     local local_map, duplicates = {}, {}
     local count = safe(function() return list:call("get_Count") end)
     if type(count) ~= "number" then return end
-    pcall(function()
+    local scan_ok = pcall(function()
         for i = 0, count - 1 do
             local ctrl = list:call("get_Item", i)
             local id = ctrl and enemy_guid_text(ctrl:get_field("<ContextGUID>k__BackingField"))
@@ -252,7 +253,7 @@ local function apply_remote_enemies(packet, local_room)
             end
         end
     end)
-    if safe(function() return list:call("get_Count") end) ~= count then return end
+    if not scan_ok or safe(function() return list:call("get_Count") end) ~= count then return end
     for id in pairs(duplicates) do local_map[id] = nil end
     for _, remote in ipairs(packet.enemies) do
         if type(remote) == "table" and type(remote.id) == "string" and remote.id ~= ""
