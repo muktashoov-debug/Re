@@ -277,6 +277,11 @@ local function guid_text(value)
     if a == nil or b == nil or d == nil then return "" end
     local bytes = {}
     for i = 0, 7 do bytes[#bytes + 1] = safe(function() return value:get_field("mData4_" .. i) end) or 0 end
+    if a == 0 and b == 0 and d == 0 then
+        local zero = true
+        for _, byte in ipairs(bytes) do if byte ~= 0 then zero = false; break end end
+        if zero then return "" end
+    end
     return string.format("%08x-%04x-%04x-%02x%02x-%02x%02x-%02x%02x%02x%02x",
         a, b, d, bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8])
 end
