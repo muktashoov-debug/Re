@@ -475,7 +475,10 @@ local function tick()
         apply_remote_inventory(api, incoming)
     end
 
-    if NET.remote and os.clock() - NET.last_remote_at > 0.5 then NET.remote = nil end
+    if os.clock() - NET.last_remote_at > 0.5 then
+        NET.remote = nil
+        NET.remote_inventory_sig = ""
+    end
     if NET.remote and NET.remote.room ~= "" and local_room ~= "" and NET.remote.room ~= local_room then
         NET.note = "Different rooms: " .. local_room .. " / " .. tostring(NET.remote.room)
         NET.remote = nil
