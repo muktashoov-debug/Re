@@ -525,6 +525,7 @@ local function tick()
     if hunk_addr ~= NET.last_hunk_addr then
         NET.last_hunk_addr = hunk_addr
         NET.remote_inventory_sig = ""
+        NET.remote_story_sig = ""
     end
 
     install_remote_input(api)
@@ -546,7 +547,7 @@ local function tick()
         apply_remote_doors(api, incoming)
         apply_remote_items(incoming)
         apply_remote_inventory(api, incoming)
-        if type(incoming.story) == "table" then NET.remote_story_sig = story_signature(incoming.story) end
+        NET.remote_story_sig = type(incoming.story) == "table" and story_signature(incoming.story) or ""
     end
 
     if os.clock() - NET.last_remote_at > 0.5 then
