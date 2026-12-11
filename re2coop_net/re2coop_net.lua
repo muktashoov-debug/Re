@@ -197,6 +197,7 @@ local function enemy_guid_text(value)
 end
 
 local function update_local_enemies()
+    if safe(sdk.get_tdb_version) ~= 70 then NET.local_enemies = {}; return end
     if NET.frame - NET.last_enemy_capture_frame < 15 then return end
     NET.last_enemy_capture_frame = NET.frame
     local snapshot = {}
@@ -236,6 +237,7 @@ local function update_local_enemies()
 end
 
 local function apply_remote_enemies(packet, local_room)
+    if safe(sdk.get_tdb_version) ~= 70 then return end
     if type(packet.enemies) ~= "table" or tostring(packet.room or "") ~= tostring(local_room or "") then return end
     local function integer_number(v) return type(v) == "number" and v % 1 == 0 end
     NET.remote_enemy_count = #packet.enemies
