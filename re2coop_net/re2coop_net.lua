@@ -245,7 +245,7 @@ local function apply_remote_enemies(packet, local_room)
     if not list then return end
     local local_map, duplicates = {}, {}
     local count = safe(function() return list:call("get_Count") end)
-    if type(count) ~= "number" then return end
+    if type(count) ~= "number" or count < 0 or count > 512 then return end
     local scan_ok = pcall(function()
         for i = 0, count - 1 do
             local ctrl = list:call("get_Item", i)
