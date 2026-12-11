@@ -187,6 +187,7 @@ local function run()
         "app.ropeway.enemy.EmCommonContext",
         "app.ropeway.EnemyController",
         "app.ropeway.EnemyHitPointController",
+        "app.Collision.HitController.DamageInfo",
         "app.ropeway.EnemyManager.RegisterEnemyInfo",
         "app.ropeway.enemy.savedata.EmSaveData",
         "app.ropeway.HitPointController",
