@@ -427,10 +427,15 @@ local function tick()
         apply_remote_items(incoming)
     end
 
+    if NET.remote and os.clock() - NET.last_remote_at > 0.5 then NET.remote = nil end
     if NET.remote and NET.remote.room ~= "" and local_room ~= "" and NET.remote.room ~= local_room then
         NET.note = "Different rooms: " .. local_room .. " / " .. tostring(NET.remote.room)
         NET.remote = nil
-    else NET.note = "Remote controls active" end
+    elseif NET.remote then
+        NET.note = "Remote controls active"
+    else
+        NET.note = "Waiting for peer data"
+    end
 
     -- Correct large simulation drift using the remote player's position.
     if NET.remote and os.clock() - NET.last_remote_at <= 0.5 and NET.frame % 30 == 0 and NET.remote.room == local_room then
