@@ -305,7 +305,7 @@ local function install_item_sync(api)
             local item = args and args[1]
             if not item then return end
             local go = item:call("get_GameObject")
-            if not go or go:call("get_DrawSelf") ~= true then return end
+            if not go then return end
             local pos = item:call("get_Position")
             if not pos or not item_near_player(api, pos) then return end
             local name = go:call("get_Name")
