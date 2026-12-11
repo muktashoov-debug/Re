@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, session_id = tostring(os.time()) .. "-" .. string.format("%.6f", os.clock()), last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "" }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -46,7 +46,41 @@ local function axis(unit, index)
     return a and a.x or 0, a and a.y or 0
 end
 
+local function inventory_signature(rec)
+    if type(rec) ~= "table" then return "" end
+    local out = { tostring(rec.size or ""), tostring(rec.main or ""), tostring(rec.sub or "") }
+    for _, slot in ipairs(rec.slots or {}) do
+        out[#out + 1] = table.concat({ tostring(slot.i or -1), tostring(slot.item or 0),
+            tostring(slot.wt or -1), tostring(slot.parts or 0), tostring(slot.bullet or 0),
+            tostring(slot.num or 0) }, ":")
+    end
+    for sc = 0, 3 do
+        out[#out + 1] = "s" .. tostring(sc) .. ":" ..
+            tostring(rec.shortcuts and rec.shortcuts[tostring(sc)] or -1)
+    end
+    return table.concat(out, "|")
+end
+
+local function update_local_inventory(api)
+    if NET.frame - NET.last_inventory_capture_frame < 30 then return end
+    NET.last_inventory_capture_frame = NET.frame
+    local inv_api = api.st.p2inv
+    if type(inv_api) ~= "table" or type(inv_api.capture) ~= "function" then return end
+    local p1 = api.p1_go()
+    local inv = p1 and safe(function() return api.comp(p1, "app.ropeway.survivor.Inventory") end)
+    if not inv then return end
+    local rec = safe(function() return inv_api.capture(inv) end)
+    if type(rec) ~= "table" then return end
+    local clean = { slots = rec.slots or {}, shortcuts = rec.shortcuts or {},
+        size = rec.size, main = rec.main, sub = rec.sub }
+    local sig = inventory_signature(clean)
+    if sig ~= "" and sig ~= NET.local_inventory_sig then
+        NET.local_inventory, NET.local_inventory_sig = clean, sig
+    end
+end
+
 local function local_packet(api)
+    update_local_inventory(api)
     local st = api.st
     local input = sdk.get_managed_singleton("app.ropeway.InputSystem")
     local unit = input and safe(function() return input:call("getActiveUserInputUnit") end)
@@ -72,7 +106,7 @@ local function local_packet(api)
     return { seq = NET.seq, room = room, buttons = buttons, lx = lx, ly = ly, rx = rx, ry = ry,
         px = pos and pos.x or 0, py = pos and pos.y or 0, pz = pos and pos.z or 0,
         qw = rot and rot.w or 1, qx = rot and rot.x or 0, qy = rot and rot.y or 0, qz = rot and rot.z or 0,
-        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events, items = NET.item_events }
+        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events, items = NET.item_events, inventory = NET.local_inventory }
 end
 
 local function neutral_fill(V)
@@ -384,6 +418,19 @@ local function apply_remote_items(packet)
     if count > 512 then NET.seen_item_events = {} end
 end
 
+local function apply_remote_inventory(api, packet)
+    local rec = packet and packet.inventory
+    if type(rec) ~= "table" then return end
+    local sig = inventory_signature(rec)
+    if sig == "" or sig == NET.remote_inventory_sig then return end
+    local inv_api = api.st.p2inv
+    if type(inv_api) ~= "table" or type(inv_api.apply) ~= "function" or type(inv_api.hunk_inv) ~= "function" then return end
+    local hinv = safe(inv_api.hunk_inv)
+    if not hinv then return end
+    local ok, applied = pcall(inv_api.apply, hinv, rec)
+    if ok and applied == true then NET.remote_inventory_sig = sig end
+end
+
 local function tick()
     NET.frame = NET.frame + 1
     if NET.frame % 3 ~= 0 then return end
@@ -425,6 +472,7 @@ local function tick()
         NET.last_remote_seq, NET.last_remote_at, NET.remote = incoming.seq, os.clock(), incoming
         apply_remote_doors(api, incoming)
         apply_remote_items(incoming)
+        apply_remote_inventory(api, incoming)
     end
 
     if NET.remote and os.clock() - NET.last_remote_at > 0.5 then NET.remote = nil end
