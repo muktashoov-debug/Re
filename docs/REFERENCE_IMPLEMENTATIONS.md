@@ -15,6 +15,7 @@ The public README describes a from-scratch UDP co-op mod for RE2R Non-RT / Direc
 - Door replay by stable scene GameObject name, using `requestOpenByLever` and the remote player's position to calculate the side.
 - World-item pickup capture through an observe-only hook on `SetItem.setVanish`, restricted to items disappearing near a player.
 - Matching the remote pickup by GameObject name plus world position, then calling `setVanish` locally.
+- The TDB70 story-first observer improves identity further: `SetItem.get_SaveData()` → `SetItemSaveData.ItemPositionGuid`, with map/location and saved payload as separate evidence. The local LAN bridge now sends this stable GUID when available and falls back to name/position only when no GUID can be read.
 - Optional player health mirroring through `HitPointController`.
 
 The source explicitly labels door and world-item synchronization as separate world-sync phases. These are useful RE2-specific implementation references. The README targets Non-RT/TDB66; compatibility with this project's RT/TDB70 target must be checked rather than assumed. The public README does not claim complete shared story flags, puzzle state, cutscene barriers, or authoritative campaign saves.
