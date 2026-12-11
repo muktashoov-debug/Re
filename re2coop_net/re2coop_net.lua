@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -72,7 +72,7 @@ local function local_packet(api)
     return { seq = NET.seq, room = room, buttons = buttons, lx = lx, ly = ly, rx = rx, ry = ry,
         px = pos and pos.x or 0, py = pos and pos.y or 0, pz = pos and pos.z or 0,
         qw = rot and rot.w or 1, qx = rot and rot.x or 0, qy = rot and rot.y or 0, qz = rot and rot.z or 0,
-        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events }
+        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events, items = NET.item_events }
 end
 
 local function neutral_fill(V)
@@ -236,6 +236,90 @@ local function apply_remote_doors(api, packet)
     if count > 512 then NET.seen_door_events = {} end
 end
 
+-- World-item phase: observe SetItem.setVanish near a player, then remove the
+-- matching item on the peer by GameObject name + nearest world position.
+local function item_near_player(api, pos)
+    if not pos then return false end
+    local function close(go)
+        local p = go and safe(function() return go:call("get_Transform"):call("get_Position") end)
+        if not p then return false end
+        local dx, dy, dz = p.x - pos.x, p.y - pos.y, p.z - pos.z
+        return dx * dx + dy * dy + dz * dz < 12.25
+    end
+    return close(api.p1_go()) or close(api.st.hunk)
+end
+
+local function install_item_sync(api)
+    if NET.item_hooked then return end
+    local td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.SetItem")
+    local method = td and safe(function() return td:get_method("setVanish") end)
+    if not method then return end
+    local ok = pcall(sdk.hook, method, function(args)
+        pcall(function()
+            if NET.applying_remote_item then return end
+            local item = args and args[1]
+            if not item then return end
+            local go = item:call("get_GameObject")
+            if not go or go:call("get_DrawSelf") ~= true then return end
+            local pos = item:call("get_Position")
+            if not pos or not item_near_player(api, pos) then return end
+            local name = go:call("get_Name")
+            if type(name) ~= "string" or name == "" then return end
+            NET.item_event_seq = NET.item_event_seq + 1
+            NET.item_events[#NET.item_events + 1] = {
+                id = tostring(NET.local_role) .. ":" .. tostring(NET.item_event_seq),
+                name = name, x = pos.x, y = pos.y, z = pos.z
+            }
+            while #NET.item_events > 12 do table.remove(NET.item_events, 1) end
+        end)
+    end, function(ret) return ret end)
+    NET.item_hooked = ok
+end
+
+local function apply_remote_items(packet)
+    if type(packet.items) ~= "table" then return end
+    if NET.frame - NET.item_refresh_frame >= 30 then
+        NET.item_refresh_frame = NET.frame
+        NET.item_list = {}
+        pcall(function()
+            local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
+                sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+            local list = scene:call("findComponents(System.Type)", sdk.typeof("app.ropeway.gimmick.action.SetItem"))
+            for i = 0, list:call("get_Count") - 1 do
+                local item = list:call("get_Item", i)
+                local go = item:call("get_GameObject")
+                local name = go and go:call("get_Name")
+                local pos = item:call("get_Position")
+                if type(name) == "string" and name ~= "" and pos then
+                    NET.item_list[#NET.item_list + 1] = { name = name, x = pos.x, y = pos.y, z = pos.z, ref = item:add_ref() }
+                end
+            end
+        end)
+    end
+    for _, event in ipairs(packet.items) do
+        local id = tostring(event.id or "")
+        if id ~= "" and not NET.seen_item_events[id] then
+            local best, best_d
+            for _, item in ipairs(NET.item_list) do
+                if item.name == event.name then
+                    local dx, dy, dz = item.x - (event.x or 0), item.y - (event.y or 0), item.z - (event.z or 0)
+                    local d = dx * dx + dy * dy + dz * dz
+                    if not best_d or d < best_d then best, best_d = item, d end
+                end
+            end
+            if best and best_d < 2.25 then
+                NET.applying_remote_item = true
+                local ok = pcall(best.ref.call, best.ref, "setVanish")
+                NET.applying_remote_item = false
+                if ok then NET.seen_item_events[id] = true end
+            end
+        end
+    end
+    local count = 0
+    for _ in pairs(NET.seen_item_events) do count = count + 1 end
+    if count > 512 then NET.seen_item_events = {} end
+end
+
 local function tick()
     NET.frame = NET.frame + 1
     if NET.frame % 3 ~= 0 then return end
@@ -261,6 +345,7 @@ local function tick()
 
     install_remote_input(api)
     install_door_sync()
+    install_item_sync(api)
     if not st.p2_src or st.p2_src.uid ~= "re2net" then
         st.p2_src = { kind = "kbm", uid = "re2net", name = "Network player" }
         st.p2_pick, st.p2_uid = "re2net", "re2net"
@@ -275,6 +360,7 @@ local function tick()
     if type(incoming) == "table" and type(incoming.seq) == "number" and incoming.seq ~= NET.last_remote_seq then
         NET.last_remote_seq, NET.last_remote_at, NET.remote = incoming.seq, os.clock(), incoming
         apply_remote_doors(api, incoming)
+        apply_remote_items(incoming)
     end
 
     if NET.remote and NET.remote.room ~= "" and local_room ~= "" and NET.remote.room ~= local_room then
@@ -302,6 +388,8 @@ local function tick()
     -- Keep a short rolling event window so a lost UDP snapshot does not lose a door opening.
     local newest = NET.door_events[#NET.door_events]
     if newest and NET.seq % 120 == 0 then NET.door_events = { newest } end
+    local newest_item = NET.item_events[#NET.item_events]
+    if newest_item and NET.seq % 120 == 0 then NET.item_events = { newest_item } end
     NET.mouse_x, NET.mouse_y = 0, 0
     safe(json.dump_file, OUT, packet)
 end
@@ -330,6 +418,6 @@ re.on_draw_ui(function()
     imgui.text("Bridge: " .. tostring(NET.note))
     imgui.text("Config: reframework/data/re2coop_net_config.ini")
     imgui.text("Use the same save, game build, HUNK mod version and room name on both PCs.")
-    imgui.text("This prototype syncs controls. Enemy/world progression is not authoritative yet.")
+    imgui.text("Experimental: door and world-item removal events; enemy/story/inventory sync is not implemented.")
     imgui.tree_pop()
 end)
