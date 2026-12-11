@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, session_id = tostring(os.time()) .. "-" .. string.format("%.6f", os.clock()), last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "" }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "", last_hunk_addr = nil }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -453,6 +453,11 @@ local function tick()
     st.ai, st.split, st.pin = false, false, nil
     if not st.hunk and not st.pending and not st.unloading then safe(api.spawn) end
     if not st.hunk then NET.note = "Spawning remote HUNK..."; return end
+    local hunk_addr = safe(function() return st.hunk:get_address() end)
+    if hunk_addr ~= NET.last_hunk_addr then
+        NET.last_hunk_addr = hunk_addr
+        NET.remote_inventory_sig = ""
+    end
 
     install_remote_input(api)
     install_door_sync(api)
