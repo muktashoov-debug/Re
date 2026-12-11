@@ -230,6 +230,7 @@ end
 
 local function apply_remote_enemies(packet, local_room)
     if type(packet.enemies) ~= "table" or tostring(packet.room or "") ~= tostring(local_room or "") then return end
+    local function integer_number(v) return type(v) == "number" and v % 1 == 0 end
     NET.remote_enemy_count = #packet.enemies
     NET.enemy_hp_applied = 0
     local manager = safe(function() return sdk.get_managed_singleton("app.ropeway.EnemyManager") end)
@@ -246,8 +247,8 @@ local function apply_remote_enemies(packet, local_room)
     for _, remote in ipairs(packet.enemies) do
         if type(remote) == "table" and type(remote.id) == "string" and remote.id ~= ""
             and remote.live == true and remote.active == true and remote.dead == false
-            and remote.no_damage == false and math.type(remote.hp) == "integer"
-            and math.type(remote.default_hp) == "integer" and remote.hp > 0
+            and remote.no_damage == false and integer_number(remote.hp)
+            and integer_number(remote.default_hp) and remote.hp > 0
             and remote.hp <= remote.default_hp then
             local ctrl = local_map[remote.id]
             if ctrl then
