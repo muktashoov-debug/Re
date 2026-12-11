@@ -165,9 +165,10 @@ local function install_door_sync()
         return ""
     end
     if not td then return end
-    local function capture(args)
+    local function capture(args, method_name)
         pcall(function()
             if NET.applying_remote_door then return end
+            if method_name == "setPeeked" and sdk.to_int64(args[2]) == 0 then return end
             local door = args and args[1]
             if not door then return end
             local go = door:call("get_GameObject")
@@ -200,7 +201,7 @@ local function install_door_sync()
     for _, method in ipairs({"requestOpenByLever", "setPeeked"}) do
         local m = safe(function() return td:get_method(method) end)
         if m then
-            local ok = pcall(sdk.hook, m, capture, function(ret) return ret end)
+            local ok = pcall(sdk.hook, m, function(args) capture(args, method) end, function(ret) return ret end)
             if ok then hooked = true end
         end
     end
