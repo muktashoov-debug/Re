@@ -204,11 +204,14 @@ local function update_local_enemies()
         local manager = sdk.get_managed_singleton("app.ropeway.EnemyManager")
         local list = manager and manager:call("get_ActiveEnemyList")
         local count = list and list:call("get_Count") or 0
+        local seen = {}
         for i = 0, math.min(count - 1, 31) do
             local ctrl = list:call("get_Item", i)
             local id = ctrl and enemy_guid_text(ctrl:get_field("<ContextGUID>k__BackingField"))
             local point = ctrl and ctrl:get_field("<HitPoint>k__BackingField")
             if id ~= "" and point then
+                if seen[id] then snapshot = {}; break end
+                seen[id] = true
                 local hp = safe(function() return point:call("get_CurrentHitPoint") end)
                 local default_hp = safe(function() return point:call("get_DefaultHitPoint") end)
                 if type(hp) == "number" and type(default_hp) == "number" and default_hp > 0 then
@@ -236,14 +239,17 @@ local function apply_remote_enemies(packet, local_room)
     local manager = safe(function() return sdk.get_managed_singleton("app.ropeway.EnemyManager") end)
     local list = manager and safe(function() return manager:call("get_ActiveEnemyList") end)
     if not list then return end
-    local local_map = {}
+    local local_map, duplicates = {}, {}
     pcall(function()
         for i = 0, list:call("get_Count") - 1 do
             local ctrl = list:call("get_Item", i)
             local id = ctrl and enemy_guid_text(ctrl:get_field("<ContextGUID>k__BackingField"))
-            if id ~= "" and not local_map[id] then local_map[id] = ctrl end
+            if id ~= "" then
+                if local_map[id] then duplicates[id] = true else local_map[id] = ctrl end
+            end
         end
     end)
+    for id in pairs(duplicates) do local_map[id] = nil end
     for _, remote in ipairs(packet.enemies) do
         if type(remote) == "table" and type(remote.id) == "string" and remote.id ~= ""
             and remote.live == true and remote.active == true and remote.dead == false
