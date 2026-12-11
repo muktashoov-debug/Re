@@ -222,9 +222,14 @@ local function apply_remote_doors(api, packet)
                 local d = list:call("get_Item", i)
                 local go = d:call("get_GameObject")
                 local name = go and go:call("get_Name")
-                if type(name) == "string" and name ~= "" and not NET.door_list[name] then
-                    NET.door_list[door_key(d, name)] = d:add_ref()
-                    if not NET.door_list[name] then NET.door_list[name] = d:add_ref() end
+                if type(name) == "string" and name ~= "" then
+                    local key = door_key(d, name)
+                    if key ~= "" then
+                        if not NET.door_list[key] then NET.door_list[key] = d:add_ref() end
+                        if not NET.door_list[name] then NET.door_list[name] = d:add_ref() end
+                    elseif not NET.door_list[name] then
+                        NET.door_list[name] = d:add_ref()
+                    end
                 end
             end
         end)
