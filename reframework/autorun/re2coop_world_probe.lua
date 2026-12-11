@@ -94,9 +94,9 @@ local function run()
     for _, name in ipairs(types) do type_dump(name) end
     runtime_dump()
     local content = table.concat(lines, "\n") .. "\n"
-    local ok = safe(fs.write, "re2coop_world_probe.txt", content)
-    if ok == nil then
-        safe(function() log.error("[re2coop] world probe: failed to write data file") end)
+    local ok, err = pcall(fs.write, "re2coop_world_probe.txt", content)
+    if not ok then
+        safe(function() log.error("[re2coop] world probe write failed: " .. tostring(err)) end)
     else
         safe(function() log.info("[re2coop] world probe written: reframework/data/re2coop_world_probe.txt") end)
     end
