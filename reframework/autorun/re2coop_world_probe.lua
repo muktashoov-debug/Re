@@ -55,18 +55,50 @@ local function runtime_dump()
     local inv = p1 and safe(function() return p1:call("getComponent(System.Type)", sdk.typeof("app.ropeway.survivor.Inventory")) end)
     add("P1 Inventory=" .. tostring(inv ~= nil))
     local em = safe(function() return sdk.get_managed_singleton("app.ropeway.EnemyManager") end)
+    local function guid_text(g)
+        if not g then return "nil" end
+        local a = safe(function() return g:get_field("mData1") end)
+        local b = safe(function() return g:get_field("mData2") end)
+        local d = safe(function() return g:get_field("mData3") end)
+        if a == nil or b == nil or d == nil then return "unreadable" end
+        local bytes = {}
+        for j = 0, 7 do bytes[#bytes + 1] = safe(function() return g:get_field("mData4_" .. j) end) or 0 end
+        return string.format("%08x-%04x-%04x-%02x%02x-%02x%02x-%02x%02x%02x%02x",
+            a, b, d, bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8])
+    end
+    local registry = em and safe(function() return em:call("get_EnemyList") end)
+    local registry_count = registry and (safe(function() return registry:call("get_Count") end) or -1) or -1
+    add("EnemyList registry count=" .. tostring(registry_count))
+    for i = 0, math.min(registry_count - 1, 15) do
+        local rec = safe(function() return registry:call("get_Item(System.Int32)", i) end)
+        local id = rec and safe(function() return rec:call("get_GUID") end)
+        local kind = rec and safe(function() return rec:call("get_KindID") end)
+        local ctrl = rec and safe(function() return rec:call("get_Controller") end)
+        local hp = ctrl and safe(function()
+            local h = ctrl:get_field("<HitPoint>k__BackingField")
+            return h and h:call("get_CurrentHitPoint")
+        end)
+        local go = ctrl and safe(function() return ctrl:call("get_GameObject") end)
+        local name = go and safe(function() return go:call("get_Name") end)
+        local context = rec and safe(function() return rec:call("get_Context") end)
+        local inherit = context and safe(function() return context:call("get_InheritID") end)
+        add(string.format("RegistryEnemy[%d] guid=%s kind=%s inherit=%s controller=%s name=%s hp=%s live=%s",
+            i, guid_text(id), tostring(kind), tostring(inherit), tostring(ctrl ~= nil), tostring(name),
+            tostring(hp), tostring(ctrl and safe(function() return ctrl:call("get_IsLive") end))))
+    end
     local enemies = em and safe(function() return em:call("get_ActiveEnemyList") end)
     local count = enemies and (safe(function() return enemies:call("get_Count") end) or -1) or -1
     add("ActiveEnemyList count=" .. tostring(count))
     for i = 0, math.min(count - 1, 11) do
         local ctrl = safe(function() return enemies:call("get_Item", i) end)
         local go = ctrl and safe(function() return ctrl:call("get_GameObject") end)
-        local hp = go and safe(function()
-            local c = go:call("getComponent(System.Type)", sdk.typeof("app.ropeway.HitPointController"))
-            return c and c:call("get_CurrentHitPoint")
+        local hp = ctrl and safe(function()
+            local h = ctrl:get_field("<HitPoint>k__BackingField")
+            return h and h:call("get_CurrentHitPoint")
         end)
+        local id = ctrl and safe(function() return ctrl:get_field("<ContextGUID>k__BackingField") end)
         local name = go and safe(function() return go:call("get_Name") end)
-        add(string.format("Enemy[%d] name=%s live=%s hp=%s", i, tostring(name),
+        add(string.format("ActiveEnemy[%d] guid=%s name=%s live=%s hp=%s", i, guid_text(id), tostring(name),
             tostring(ctrl and safe(function() return ctrl:call("get_IsLive") end)), tostring(hp)))
     end
     add("SetItem components=" .. tostring(scene_component_count("app.ropeway.gimmick.action.SetItem")))
@@ -79,6 +111,10 @@ local function run()
     local types = {
         "app.ropeway.EnemyManager",
         "app.ropeway.enemy.EmCommonContext",
+        "app.ropeway.EnemyController",
+        "app.ropeway.EnemyHitPointController",
+        "app.ropeway.EnemyManager.RegisterEnemyInfo",
+        "app.ropeway.enemy.savedata.EmSaveData",
         "app.ropeway.HitPointController",
         "app.ropeway.gimmick.action.SetItem",
         "app.ropeway.gimmick.action.TriggerKey",
