@@ -206,13 +206,13 @@ local function apply_remote_doors(api, packet)
     for _, event in ipairs(packet.doors) do
         local id = tostring(event.id or "")
         if id ~= "" and not NET.seen_door_events[id] then
-            NET.seen_door_events[id] = true
             local door = NET.door_list[event.name]
             if door then
                 local remote_pos = Vector3f.new(event.x or 0, event.y or 0, event.z or 0)
                 local side = safe(function() return door:call("calcSide", remote_pos) end) or 0
                 side = side == 1 and 1 or 0
-                safe(function()
+                NET.applying_remote_door = true
+                local ok = pcall(function()
                     local rooms = door:call("get_MyRooms")
                     local ids = {}
                     for i = 0, rooms:call("get_Length") - 1 do
@@ -220,14 +220,13 @@ local function apply_remote_doors(api, packet)
                         ids[#ids + 1] = type(b) == "number" and b or b:get_field("value__")
                     end
                     if st.area_ready then st.area_ready(ids) end
-                    NET.applying_remote_door = true
-                    local opened = door:call("requestOpenByLever", side) == true
-                    if opened then
+                    if door:call("requestOpenByLever", side) == true then
                         door:call("setOpenSpeed", 1.0)
                         door:set_field("_TimerContactPl", 1.0)
                     end
-                    NET.applying_remote_door = false
                 end)
+                NET.applying_remote_door = false
+                if ok then NET.seen_door_events[id] = true end
             end
         end
     end
