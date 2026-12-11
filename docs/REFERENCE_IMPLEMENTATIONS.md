@@ -51,8 +51,11 @@ It validates that the registry GUID, context GUID, controller GUID and active-li
 
 This is an excellent reference for the RT/TDB70 build family, but it is a read-only observer and a positive-HP application test, not a complete enemy multiplayer system. It explicitly leaves natural hit reactions, limbs, death, kills, drops, script side effects, bosses and two-instance verification open. We will preserve that separation: first validate stable GUID-based observation in our own runtime, then test health/event application on a single controlled enemy, and only then add authority and combat-event forwarding.
 
-The current local probe has been extended to print registered and active enemy GUIDs, kind IDs, inherit IDs, controller presence, live state and HP. It remains read-only. Its output is the gate before any enemy mutation code is added.
+The current local probe has been extended to print registered and active enemy GUIDs, kind IDs, inherit IDs, controller presence, live state and HP. It remains read-only and provides the baseline for validating the narrow HP reconciliation described above.
 
+
+
+The current LAN bridge has a deliberately narrow first implementation of this path: each peer sends at most 24 active, live, damageable enemies in the current room; matching uses the persistent controller `ContextGUID` plus `KindID`, `InheritID` and default HP. A peer only writes a lower positive HP value to an already-live local enemy after checking room, save GUID, active/live state, no-damage state, dead state and stable list count. HP is monotonic (never healed) and duplicate GUIDs abort matching. Zero HP/death is intentionally not applied: death callbacks, cleanup, drops and AI state still need a separately validated path. This is an experimental reconciliation layer, not authoritative combat sync.
 
 ## Campaign timeline reference (TDB 70)
 
