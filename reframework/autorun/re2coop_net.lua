@@ -1,8 +1,8 @@
 -- RE2 LAN Co-op bridge (prototype)
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
-local NET = { frame = 0, seq = 0, last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK..." }
+local NET = { frame = 0, seq = 0, session_id = tostring(os.time()) .. "-" .. string.format("%.6f", os.clock()), last_remote_seq = -1, last_remote_at = 0,
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -72,7 +72,7 @@ local function local_packet(api)
     return { seq = NET.seq, room = room, buttons = buttons, lx = lx, ly = ly, rx = rx, ry = ry,
         px = pos and pos.x or 0, py = pos and pos.y or 0, pz = pos and pos.z or 0,
         qw = rot and rot.w or 1, qx = rot and rot.x or 0, qy = rot and rot.y or 0, qz = rot and rot.z or 0,
-        mx = NET.mouse_x, my = NET.mouse_y }
+        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events, items = NET.item_events }
 end
 
 local function neutral_fill(V)
@@ -148,6 +148,236 @@ local function install_remote_input(api)
     NET.installed = true
 end
 
+-- Door replication milestone: observe native door-open calls, then replay them by
+-- stable scene GameObject name on the peer. This does not alter local door behavior.
+local door_body_td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickBody")
+local door_folder_method = door_body_td and safe(function() return door_body_td:get_method("get_FolderHash") end)
+local door_map_field = door_body_td and safe(function() return door_body_td:get_field("AssignMapID") end)
+local function replicated_door_key(door, name)
+    local map = door_map_field and safe(function() return door_map_field:get_data(door) end)
+    local folder = door_folder_method and safe(function() return door_folder_method:call(door) end)
+    if type(map) == "number" and type(folder) == "number" then
+        return string.format("%08x:%08x:%s", map, folder, name)
+    end
+    return ""
+end
+
+local function install_door_sync(api)
+    if NET.door_hooked then return end
+    local td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickDoorBase")
+    if not td then return end
+    local function capture(args, method_name)
+        pcall(function()
+            if NET.applying_remote_door then return end
+            if method_name == "setPeeked" and sdk.to_int64(args[2]) == 0 then return end
+            local door = args and args[1]
+            if not door then return end
+            local go = door:call("get_GameObject")
+            local name = go and go:call("get_Name")
+            if type(name) ~= "string" or name == "" then return end
+            local key = replicated_door_key(door, name)
+            local center = door:call("get_Center")
+            local p1 = api.p1_go()
+            local hunk = api.st.hunk
+            local function player_pos(go)
+                return go and safe(function() return go:call("get_Transform"):call("get_Position") end)
+            end
+            local a, b = player_pos(p1), player_pos(hunk)
+            local function dist2(p)
+                if not p or not center then return math.huge end
+                local dx, dy, dz = p.x - center.x, p.y - center.y, p.z - center.z
+                return dx * dx + dy * dy + dz * dz
+            end
+            local pos = dist2(a) <= dist2(b) and a or b
+            if not pos then return end
+            NET.door_event_seq = NET.door_event_seq + 1
+            NET.door_events[#NET.door_events + 1] = {
+                id = tostring(NET.local_role) .. ":" .. NET.session_id .. ":" .. tostring(NET.door_event_seq), key = key, name = name,
+                x = pos.x, y = pos.y, z = pos.z
+            }
+            while #NET.door_events > 8 do table.remove(NET.door_events, 1) end
+        end)
+    end
+    local hooked = false
+    for _, method in ipairs({"requestOpenByLever", "setPeeked"}) do
+        local m = safe(function() return td:get_method(method) end)
+        if m then
+            local ok = pcall(sdk.hook, m, function(args) capture(args, method) end, function(ret) return ret end)
+            if ok then hooked = true end
+        end
+    end
+    NET.door_hooked = hooked
+end
+
+local function apply_remote_doors(api, packet)
+    if type(packet.doors) ~= "table" then return end
+    local st = api.st
+    if NET.frame - NET.door_refresh_frame >= 60 then
+        NET.door_refresh_frame = NET.frame
+        NET.door_list = {}
+        pcall(function()
+            local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
+                sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+            local list = scene:call("findComponents(System.Type)",
+                sdk.typeof("app.ropeway.gimmick.action.GimmickDoorBase"))
+            for i = 0, list:call("get_Count") - 1 do
+                local d = list:call("get_Item", i)
+                local go = d:call("get_GameObject")
+                local name = go and go:call("get_Name")
+                if type(name) == "string" and name ~= "" then
+                    local key = replicated_door_key(d, name)
+                    if key ~= "" then
+                        if not NET.door_list[key] then NET.door_list[key] = d:add_ref() end
+                        if not NET.door_list[name] then NET.door_list[name] = d:add_ref() end
+                    elseif not NET.door_list[name] then
+                        NET.door_list[name] = d:add_ref()
+                    end
+                end
+            end
+        end)
+    end
+    for _, event in ipairs(packet.doors) do
+        local id = tostring(event.id or "")
+        if id ~= "" and not NET.seen_door_events[id] then
+            local door
+            if event.key and event.key ~= "" then door = NET.door_list[event.key]
+            else door = NET.door_list[event.name] end
+            if door then
+                local remote_pos = Vector3f.new(event.x or 0, event.y or 0, event.z or 0)
+                local side = safe(function() return door:call("calcSide", remote_pos) end) or 0
+                side = side == 1 and 1 or 0
+                NET.applying_remote_door = true
+                local ok = pcall(function()
+                    local rooms = door:call("get_MyRooms")
+                    local ids = {}
+                    for i = 0, rooms:call("get_Length") - 1 do
+                        local b = rooms:call("GetValue", i)
+                        ids[#ids + 1] = type(b) == "number" and b or b:get_field("value__")
+                    end
+                    if st.area_ready then st.area_ready(ids) end
+                    if door:call("requestOpenByLever", side) == true then
+                        door:call("setOpenSpeed", 1.0)
+                        door:set_field("_TimerContactPl", 1.0)
+                    end
+                end)
+                NET.applying_remote_door = false
+                if ok then NET.seen_door_events[id] = true end
+            end
+        end
+    end
+    -- Bound the dedupe table; event IDs are monotonic within each sender session.
+    local count = 0
+    for _ in pairs(NET.seen_door_events) do count = count + 1 end
+    if count > 512 then NET.seen_door_events = {} end
+end
+
+local function guid_text(value)
+    if not value then return "" end
+    local a = safe(function() return value:get_field("mData1") end)
+    local b = safe(function() return value:get_field("mData2") end)
+    local d = safe(function() return value:get_field("mData3") end)
+    if a == nil or b == nil or d == nil then return "" end
+    local bytes = {}
+    for i = 0, 7 do bytes[#bytes + 1] = safe(function() return value:get_field("mData4_" .. i) end) or 0 end
+    if a == 0 and b == 0 and d == 0 then
+        local zero = true
+        for _, byte in ipairs(bytes) do if byte ~= 0 then zero = false; break end end
+        if zero then return "" end
+    end
+    return string.format("%08x-%04x-%04x-%02x%02x-%02x%02x-%02x%02x%02x%02x",
+        a, b, d, bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8])
+end
+
+-- World-item phase: observe SetItem.setVanish near a player, then remove the
+-- matching item on the peer by persistent ItemPositionGuid (name/position fallback).
+local function item_near_player(api, pos)
+    if not pos then return false end
+    local function close(go)
+        local p = go and safe(function() return go:call("get_Transform"):call("get_Position") end)
+        if not p then return false end
+        local dx, dy, dz = p.x - pos.x, p.y - pos.y, p.z - pos.z
+        return dx * dx + dy * dy + dz * dz < 12.25
+    end
+    return close(api.p1_go()) or close(api.st.hunk)
+end
+
+local function install_item_sync(api)
+    if NET.item_hooked then return end
+    local td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.SetItem")
+    local method = td and safe(function() return td:get_method("setVanish") end)
+    if not method then return end
+    local ok = pcall(sdk.hook, method, function(args)
+        pcall(function()
+            if NET.applying_remote_item then return end
+            local item = args and args[1]
+            if not item then return end
+            local go = item:call("get_GameObject")
+            if not go then return end
+            local pos = item:call("get_Position")
+            if not pos or not item_near_player(api, pos) then return end
+            local name = go:call("get_Name")
+            if type(name) ~= "string" or name == "" then return end
+            local save = safe(function() return item:call("get_SaveData") end)
+            local guid = guid_text(save and safe(function() return save:get_field("ItemPositionGuid") end))
+            NET.item_event_seq = NET.item_event_seq + 1
+            NET.item_events[#NET.item_events + 1] = {
+                id = tostring(NET.local_role) .. ":" .. NET.session_id .. ":" .. tostring(NET.item_event_seq),
+                guid = guid, name = name, x = pos.x, y = pos.y, z = pos.z
+            }
+            while #NET.item_events > 12 do table.remove(NET.item_events, 1) end
+        end)
+    end, function(ret) return ret end)
+    NET.item_hooked = ok
+end
+
+local function apply_remote_items(packet)
+    if type(packet.items) ~= "table" then return end
+    if NET.frame - NET.item_refresh_frame >= 30 then
+        NET.item_refresh_frame = NET.frame
+        NET.item_list = {}
+        pcall(function()
+            local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
+                sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+            local list = scene:call("findComponents(System.Type)", sdk.typeof("app.ropeway.gimmick.action.SetItem"))
+            for i = 0, list:call("get_Count") - 1 do
+                local item = list:call("get_Item", i)
+                local go = item:call("get_GameObject")
+                local name = go and go:call("get_Name")
+                local pos = item:call("get_Position")
+                local save = safe(function() return item:call("get_SaveData") end)
+                local guid = guid_text(save and safe(function() return save:get_field("ItemPositionGuid") end))
+                if type(name) == "string" and name ~= "" and pos then
+                    NET.item_list[#NET.item_list + 1] = { guid = guid, name = name, x = pos.x, y = pos.y, z = pos.z, ref = item:add_ref() }
+                end
+            end
+        end)
+    end
+    for _, event in ipairs(packet.items) do
+        local id = tostring(event.id or "")
+        if id ~= "" and not NET.seen_item_events[id] then
+            local best, best_d
+            for _, item in ipairs(NET.item_list) do
+                local same_guid = type(event.guid) == "string" and event.guid ~= "" and item.guid == event.guid
+                local fallback = (not event.guid or event.guid == "") and item.name == event.name
+                if same_guid or fallback then
+                    local dx, dy, dz = item.x - (event.x or 0), item.y - (event.y or 0), item.z - (event.z or 0)
+                    local d = dx * dx + dy * dy + dz * dz
+                    if same_guid or not best_d or d < best_d then best, best_d = item, d end
+                end
+            end
+            if best and (best.guid == event.guid and event.guid ~= "" or best_d < 2.25) then
+                NET.applying_remote_item = true
+                local ok = pcall(best.ref.call, best.ref, "setVanish")
+                NET.applying_remote_item = false
+                if ok then NET.seen_item_events[id] = true end
+            end
+        end
+    end
+    local count = 0
+    for _ in pairs(NET.seen_item_events) do count = count + 1 end
+    if count > 512 then NET.seen_item_events = {} end
+end
+
 local function tick()
     NET.frame = NET.frame + 1
     if NET.frame % 3 ~= 0 then return end
@@ -164,6 +394,7 @@ local function tick()
     if not cfg.enabled then NET.note = "Disabled. Set enabled=1 in re2coop_net_config.ini."; return end
 
     local st = api.st
+    NET.local_role = cfg.role or "peer"
     if not api.p1_go() then NET.note = "Load a save first."; return end
 
     st.ai, st.split, st.pin = false, false, nil
@@ -171,6 +402,8 @@ local function tick()
     if not st.hunk then NET.note = "Spawning remote HUNK..."; return end
 
     install_remote_input(api)
+    install_door_sync(api)
+    install_item_sync(api)
     if not st.p2_src or st.p2_src.uid ~= "re2net" then
         st.p2_src = { kind = "kbm", uid = "re2net", name = "Network player" }
         st.p2_pick, st.p2_uid = "re2net", "re2net"
@@ -184,6 +417,8 @@ local function tick()
     local incoming = safe(json.load_file, IN)
     if type(incoming) == "table" and type(incoming.seq) == "number" and incoming.seq ~= NET.last_remote_seq then
         NET.last_remote_seq, NET.last_remote_at, NET.remote = incoming.seq, os.clock(), incoming
+        apply_remote_doors(api, incoming)
+        apply_remote_items(incoming)
     end
 
     if NET.remote and NET.remote.room ~= "" and local_room ~= "" and NET.remote.room ~= local_room then
@@ -192,7 +427,7 @@ local function tick()
     else NET.note = "Remote controls active" end
 
     -- Correct large simulation drift using the remote player's position.
-    if NET.remote and NET.frame % 30 == 0 and NET.remote.room == local_room then
+    if NET.remote and os.clock() - NET.last_remote_at <= 0.5 and NET.frame % 30 == 0 and NET.remote.room == local_room then
         safe(function()
             local xf = st.hunk:call("get_Transform")
             local p = xf:call("get_Position")
@@ -208,6 +443,11 @@ local function tick()
 
     NET.seq = NET.seq + 1
     local packet = local_packet(api)
+    -- Keep a short rolling event window so a lost UDP snapshot does not lose a door opening.
+    local newest = NET.door_events[#NET.door_events]
+    if newest and NET.seq % 120 == 0 then NET.door_events = { newest } end
+    local newest_item = NET.item_events[#NET.item_events]
+    if newest_item and NET.seq % 120 == 0 then NET.item_events = { newest_item } end
     NET.mouse_x, NET.mouse_y = 0, 0
     safe(json.dump_file, OUT, packet)
 end
@@ -236,6 +476,6 @@ re.on_draw_ui(function()
     imgui.text("Bridge: " .. tostring(NET.note))
     imgui.text("Config: reframework/data/re2coop_net_config.ini")
     imgui.text("Use the same save, game build, HUNK mod version and room name on both PCs.")
-    imgui.text("This prototype syncs controls. Enemy/world progression is not authoritative yet.")
+    imgui.text("Experimental: door and world-item removal events; enemy/story/inventory sync is not implemented.")
     imgui.tree_pop()
 end)
