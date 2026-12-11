@@ -264,6 +264,7 @@ local function apply_remote_enemies(packet, local_room)
             and integer_number(remote.default_hp) and remote.hp > 0
             and remote.hp <= remote.default_hp then
             local ctrl = local_map[remote.id]
+            local target_hp = math.floor(remote.hp)
             if ctrl then
                 pcall(function()
                     if ctrl:call("get_IsLive") ~= true or ctrl:call("get_IsActiveEnemy") ~= true
@@ -274,9 +275,9 @@ local function apply_remote_enemies(packet, local_room)
                     if not point or point:call("get_IsDead") ~= false
                         or point:call("get_DefaultHitPoint") ~= remote.default_hp then return end
                     local current = point:call("get_CurrentHitPoint")
-                    if type(current) == "number" and current > remote.hp and current <= remote.default_hp then
-                        point:call("set_CurrentHitPoint(System.Int32)", remote.hp)
-                        if point:call("get_CurrentHitPoint") == remote.hp then
+                    if type(current) == "number" and current > target_hp and current <= remote.default_hp then
+                        point:call("set_CurrentHitPoint(System.Int32)", target_hp)
+                        if point:call("get_CurrentHitPoint") == target_hp then
                             NET.enemy_hp_applied = NET.enemy_hp_applied + 1
                         end
                     end
