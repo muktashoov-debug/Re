@@ -1,0 +1,48 @@
+# RE2 Co-op Reference Implementations
+
+Research date: 2026-12-11
+
+This project targets two independent RE2 processes over a direct LAN connection, without Steam, Radmin VPN, or an external lobby service. The references below are used to identify game-side hooks and failure modes, not to assume that their binaries or complete architectures are drop-in compatible.
+
+## Reference A: Zwtzyyy / Resident-Evil-2-Multiplayer
+
+Repository: https://github.com/Zwtzyyy/Resident-Evil-2-Multiplayer
+
+The public README describes a from-scratch UDP co-op mod for RE2R Non-RT / DirectX 11. It uses a native networking plugin and a REFramework Lua bridge. Its Lua source contains concrete implementations for:
+
+- Remote player input through the existing HUNK virtual-pad path.
+- Door-open capture using observe-only hooks on `GimmickDoorBase.requestOpenByLever` and `setPeeked`, with a polling fallback using `_PeekedWork`.
+- Door replay by stable scene GameObject name, using `requestOpenByLever` and the remote player's position to calculate the side.
+- World-item pickup capture through an observe-only hook on `SetItem.setVanish`, restricted to items disappearing near a player.
+- Matching the remote pickup by GameObject name plus world position, then calling `setVanish` locally.
+- Optional player health mirroring through `HitPointController`.
+
+The source explicitly labels door and world-item synchronization as separate world-sync phases. These are useful RE2-specific implementation references. The README targets Non-RT/TDB66; compatibility with this project's RT/TDB70 target must be checked rather than assumed. The public README does not claim complete shared story flags, puzzle state, cutscene barriers, or authoritative campaign saves.
+
+## Reference B: Maaviis / re2-remake-coop
+
+Repository: https://github.com/Maaviis/re2-remake-coop
+
+The project's README describes a story-first campaign co-op prototype with host/guest character roles, campaign launch, cutscene coordination, checkpoint comparison, enemy observations, inventory observations, door observations, and world-item observations. Its own status report dated 2026-11-26 gives a project score of 57/100 and says that the end-to-end test with two real RE2 instances remains open. The documented transport and lobby rely on Steam, so that connection layer is not suitable for this project's no-Steam requirement.
+
+The most reusable architectural principles are:
+
+- Host-owned campaign progression and explicit readiness barriers.
+- Compare actual native checkpoint/save data instead of trusting equal slot labels.
+- Treat cutscene start/end/skip as a two-peer protocol, not a local animation toggle.
+- Separate read-only engine observation from state mutation.
+- Require fresh peer evidence and controlled failure behavior before continuing a campaign transition.
+- Distinguish automated/simulated evidence from tests with two real game processes.
+
+## Decisions for this project
+
+1. Keep the existing direct UDP transport. Do not introduce Steam lobby or account dependencies.
+2. Use RE2-specific observation hooks first. Do not mutate world state until a matching local object has been found and its identity is validated.
+3. Begin with a vertical slice: a unique world pickup or door state observed on one peer, transmitted with a stable identity, applied once on the other peer, and verified on both.
+4. Use object name plus room/map identity and position as a provisional identity only. Validate uniqueness in runtime probe output; never use process-local object addresses as cross-PC IDs.
+5. Build the story layer separately from cosmetic/player pose replication. Persistent story flags, puzzle completion, cutscene barriers, room transitions and save checkpoints need a host-authoritative event stream.
+6. Do not claim campaign co-op until the same scenario has been completed on two real game instances with shared items, enemies, doors, puzzles, cutscenes and checkpoint progression.
+
+## Immediate runtime evidence needed
+
+The optional `re2coop_world_probe.lua` records the exact type methods/fields and a small live snapshot from the installed game build. Use its output to confirm the runtime signatures and object collections before implementing the first door/item hooks. The probe is read-only and must not be treated as a world-sync feature.
