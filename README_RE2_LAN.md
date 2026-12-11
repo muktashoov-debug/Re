@@ -12,7 +12,7 @@ Experimental two-PC LAN layer built on the uploaded RE2 Coop HUNK v1.6.1 script.
 
 ## Important limits
 
-This is not a finished multiplayer release. Enemy health and AI, item ownership, inventory, puzzle state, door state, cutscenes, save progression, death/revive and reconnect recovery are not yet authoritative or fully synchronized. Both PCs must use matching game builds, matching HUNK files, the same campaign/save state and the same room key. Use on a trusted LAN only; do not expose UDP 27020 to the public internet.
+This is not a finished multiplayer release. Enemy health and AI, item ownership, inventory, puzzle state, door state, cutscenes, save progression, death/revive and reconnect recovery are not yet authoritative or fully synchronized. The included world probe only gathers read-only runtime metadata; it does not implement these features. Both PCs must use matching game builds, matching HUNK files, the same campaign/save state and the same room key. Use on a trusted LAN only; do not expose UDP 27020 to the public internet.
 
 The HUNK script reports MOD_VERSION 1.6.1. Its old header comment says 1.5.2-Revised, but the internal version and install-check script both report 1.6.1.
 
@@ -49,6 +49,10 @@ port=27020
 room=RE2LAN
 
 Replace HOST_LAN_IPV4 with the host PC's local IPv4 address. Both PCs must use the same room value. Allow RE2 through Windows Firewall on the host for private networks. No Steam or Radmin VPN is used for a same-LAN connection.
+
+## World synchronization diagnostics
+
+The optional `re2coop_world_probe.lua` runs once after a player is loaded. It does not change the game. It records the exact methods and fields exposed by the installed RE2 build for enemy controllers, pickups, doors, inventory, item manager, scenario manager and cutscene-related managers, plus a small live snapshot. Output: `reframework/data/re2coop_world_probe.txt`. This is used to select build-correct observation hooks before enabling any world-state writes.
 
 ## First test
 
