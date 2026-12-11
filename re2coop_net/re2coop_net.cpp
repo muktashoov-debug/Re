@@ -90,7 +90,7 @@ std::string read_outgoing() {
         if (!f) return {};
         f.seekg(0, std::ios::end);
         const auto n = f.tellg();
-        if (n <= 1 || n > 1000) return {};
+        if (n <= 1 || n > 12000) return {};
         f.seekg(0, std::ios::beg);
         std::string s(static_cast<size_t>(n), '\0');
         f.read(s.data(), n);
@@ -198,7 +198,7 @@ void worker() {
 
         if (sock == INVALID_SOCKET) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); continue; }
 
-        char buffer[1200]{};
+        char buffer[12032]{};
         sockaddr_in from{};
         int from_len = sizeof(from);
         const int got = recvfrom(sock, buffer, sizeof(buffer), 0, reinterpret_cast<sockaddr*>(&from), &from_len);
@@ -208,7 +208,7 @@ void worker() {
             const size_t expected = sizeof(WireHeader) + h.payload_size;
             bool valid = std::memcmp(h.magic, "R2N1", 4) == 0 &&
                          h.room_hash == hash_room(active.room) &&
-                         h.payload_size > 1 && h.payload_size <= 1000 &&
+                         h.payload_size > 1 && h.payload_size <= 12000 &&
                          expected == static_cast<size_t>(got);
             if (!active.host) valid = valid && target_valid && same_endpoint(from, target);
             if (active.host && peer_valid && std::chrono::steady_clock::now() - last_peer < std::chrono::seconds(8))
@@ -236,7 +236,7 @@ void worker() {
                 const std::string payload = read_outgoing();
                 if (!payload.empty()) {
                     WireHeader h{{'R','2','N','1'}, hash_room(active.room), ++sequence, static_cast<uint16_t>(payload.size())};
-                    char packet[1200]{};
+                    char packet[12032]{};
                     std::memcpy(packet, &h, sizeof(h));
                     std::memcpy(packet + sizeof(h), payload.data(), payload.size());
                     const sockaddr_in& dest = active.host ? peer : target;
