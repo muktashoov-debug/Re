@@ -60,8 +60,10 @@ The optional `re2coop_world_probe.lua` runs once after a player is loaded. It do
 
 ## First test
 
-1. Open REFramework > Script Generated UI > RE2 LAN Co-op.
-2. Confirm the host and client status panels report a link.
-3. Confirm both players are in the same room.
+1. Open REFramework > Script Generated UI > RE2 LAN Co-op on both PCs.
+2. Confirm transport is connected, bridge says Remote controls active, and Story observation says matched.
+3. Confirm Inventory shows local=true and remote=true on both PCs.
 4. Test walking, turning, aiming and firing one player at a time.
-5. Do not treat enemy damage, inventory or story progression as synchronized yet.
+5. Pick up one common ammo item; verify it disappears on both screens and appears in the remote HUNK inventory.
+6. Open one ordinary door and verify the same door opens on the other PC.
+7. Enemy health/AI, puzzle flags, cutscene barriers and save progression are still not synchronized.
