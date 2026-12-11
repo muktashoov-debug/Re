@@ -34,6 +34,24 @@ The most reusable architectural principles are:
 - Require fresh peer evidence and controlled failure behavior before continuing a campaign transition.
 - Distinguish automated/simulated evidence from tests with two real game processes.
 
+
+## Enemy-state reference (TDB 70)
+
+The Maaviis engine adapter `enemy_state.lua` provides a much stronger identity model than scene names or object addresses. It reads:
+
+- `EnemyManager.get_EnemyList()` for registered `EnemyManager.RegisterEnemyInfo` records, and `get_ActiveEnemyList()` for live controller membership.
+- `RegisterEnemyInfo.get_GUID()`, `get_KindID()`, `get_Context()`, `get_ContextData()` and `get_Controller()`.
+- `EnemyController.<ContextGUID>k__BackingField`, `<HitPoint>k__BackingField`, `get_IsLive()`, `get_IsActiveEnemy()`, `get_Setupped()`, `get_Loading()` and `get_IsStandby()`.
+- `HitPointController.get_CurrentHitPoint()`, `get_DefaultHitPoint()` and `get_IsDead()`.
+- `EmCommonContext.GUID`, `get_InheritID()`, `get_IsEliminated()`, `get_Status()`, position and rotation.
+- The separate stored-data dictionary, which must not be confused with a live enemy controller.
+
+It validates that the registry GUID, context GUID, controller GUID and active-list membership all refer to the same enemy. Missing controllers, zero HP, or absent active-list entries are not by themselves proof of a death event. The adapter reads twice and rejects a sample if object identities or values change during capture.
+
+This is an excellent reference for the RT/TDB70 build family, but it is a read-only observer and a positive-HP application test, not a complete enemy multiplayer system. It explicitly leaves natural hit reactions, limbs, death, kills, drops, script side effects, bosses and two-instance verification open. We will preserve that separation: first validate stable GUID-based observation in our own runtime, then test health/event application on a single controlled enemy, and only then add authority and combat-event forwarding.
+
+The current local probe has been extended to print registered and active enemy GUIDs, kind IDs, inherit IDs, controller presence, live state and HP. It remains read-only. Its output is the gate before any enemy mutation code is added.
+
 ## Decisions for this project
 
 1. Keep the existing direct UDP transport. Do not introduce Steam lobby or account dependencies.
