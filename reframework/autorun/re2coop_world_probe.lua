@@ -120,6 +120,35 @@ local function runtime_dump()
             pos and string.format("%.2f,%.2f,%.2f", pos.x, pos.y, pos.z) or "nil", guid_text(guid)))
     end
     add("Door components=" .. tostring(scene_component_count("app.ropeway.gimmick.action.GimmickDoorBase")))
+    local flow = safe(function() return sdk.get_managed_singleton("app.ropeway.gamemastering.MainFlowManager") end)
+    if flow then
+        for _, method in ipairs({"get_IsInTitle", "get_IsInLoadGameData", "get_IsFinishedLoadScene",
+            "get_CurrentScenarioType", "get_LoadLocation"}) do
+            add("MainFlow." .. method .. "=" .. tostring(safe(function() return flow:call(method) end)))
+        end
+    end
+    local timeline = safe(function() return sdk.get_managed_singleton("app.ropeway.gamemastering.TimelineEventManager") end)
+    if timeline then
+        for _, method in ipairs({"get_InCameraEvent", "get_CameraEventStandby", "get_CameraEventPlay",
+            "get_CameraEventEnableSkip", "get_CameraEventSkiped", "get_CameraEventNoSubtitle",
+            "get_CurrentFrameForWwise"}) do
+            add("Timeline." .. method .. "=" .. tostring(safe(function() return timeline:call(method) end)))
+        end
+        local contents = safe(function() return timeline:call("get_ActivateContentsList") end)
+        local n = contents and (safe(function() return contents:call("get_Length") end) or 0) or 0
+        add("Timeline active contents=" .. tostring(n))
+        for i = 0, math.min(n - 1, 7) do
+            local entry = safe(function() return contents:call("GetValue", i) end)
+            if entry then
+                add(string.format("Timeline[%d] event=%s state=%s order=%s",
+                    i, tostring(safe(function() return entry:call("get_EventID") end)),
+                    tostring(safe(function() return entry:call("get_CurrentState") end)),
+                    tostring(safe(function() return entry:call("get_CurrentOrder") end))))
+            end
+        end
+    end
+    local movies = safe(function() return sdk.get_managed_singleton("app.ropeway.gamemastering.MovieManager") end)
+    add("MovieManager playing=" .. tostring(movies and safe(function() return movies:call("get_IsPlayingMovie") end)))
 end
 
 local function run()
@@ -146,6 +175,10 @@ local function run()
         "app.ropeway.survivor.Equipment",
         "app.ropeway.gamemastering.ItemManager",
         "app.ropeway.gamemastering.MainFlowManager",
+        "app.ropeway.gamemastering.TimelineEventManager",
+        "app.ropeway.gamemastering.MovieManager",
+        "app.ropeway.timeline.TimelineContents",
+        "app.ropeway.timeline.TimelinePerformance",
         "app.ropeway.gamemastering.GameDataManager",
         "app.ropeway.gamemastering.SaveDataManager",
         "app.ropeway.gamemastering.ScenarioManager",
