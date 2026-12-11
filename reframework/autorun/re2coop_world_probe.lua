@@ -82,9 +82,15 @@ local function runtime_dump()
         local name = go and safe(function() return go:call("get_Name") end)
         local context = rec and safe(function() return rec:call("get_Context") end)
         local inherit = context and safe(function() return context:call("get_InheritID") end)
-        add(string.format("RegistryEnemy[%d] guid=%s kind=%s inherit=%s controller=%s name=%s hp=%s live=%s",
+        local context_dead = context and safe(function() return context:call("get_IsEliminated") end)
+        local context_status = context and safe(function() return context:call("get_Status") end)
+        local stored = rec and safe(function() return rec:call("get_ContextData") end)
+        local stored_hp = stored and safe(function() return stored:call("get_CurrentHitPoint") end)
+        local stored_dead = stored and safe(function() return stored:call("get_Eliminated") end)
+        add(string.format("RegistryEnemy[%d] guid=%s kind=%s inherit=%s controller=%s name=%s hp=%s live=%s context_dead=%s context_status=%s stored_hp=%s stored_dead=%s",
             i, guid_text(id), tostring(kind), tostring(inherit), tostring(ctrl ~= nil), tostring(name),
-            tostring(hp), tostring(ctrl and safe(function() return ctrl:call("get_IsLive") end))))
+            tostring(hp), tostring(ctrl and safe(function() return ctrl:call("get_IsLive") end)),
+            tostring(context_dead), tostring(context_status), tostring(stored_hp), tostring(stored_dead)))
     end
     local enemies = em and safe(function() return em:call("get_ActiveEnemyList") end)
     local count = enemies and (safe(function() return enemies:call("get_Count") end) or -1) or -1
