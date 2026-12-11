@@ -54,7 +54,7 @@ Replace HOST_LAN_IPV4 with the host PC's local IPv4 address. Both PCs must use t
 
 Reference research and implementation constraints: [docs/REFERENCE_IMPLEMENTATIONS.md](docs/REFERENCE_IMPLEMENTATIONS.md).
 
-The bridge now contains experimental observe-and-replay hooks for door opening and world-item removal. Door events use the RE2 `GimmickDoorBase` methods and item events use `SetItem.setVanish`; item matching uses GameObject name plus nearest world position. These are unverified against two live game instances and do not yet synchronize item inventory contents, enemy state, puzzle flags, cutscenes or saves.
+The bridge now contains experimental observe-and-replay hooks for door opening and world-item removal. Door events use the RE2 `GimmickDoorBase` methods. Item events use `SetItem.setVanish` and prefer the native `SetItemSaveData.ItemPositionGuid`; name plus nearest world position is only a fallback when the GUID is unavailable. These are unverified against two live game instances and do not yet synchronize item inventory contents, enemy state, puzzle flags, cutscenes or saves.
 
 The optional `re2coop_world_probe.lua` runs once after a player is loaded. It does not change the game. It records the exact methods and fields exposed by the installed RE2 build for enemy controllers, pickups, doors, inventory, item manager, scenario manager and cutscene-related managers, plus a small live snapshot. Output: `reframework/data/re2coop_world_probe.txt`. This is used to select build-correct observation hooks before enabling any world-state writes.
 
