@@ -1,7 +1,7 @@
 -- RE2 LAN Co-op bridge (prototype)
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
-local NET = { frame = 0, seq = 0, last_remote_seq = -1, last_remote_at = 0,
+local NET = { frame = 0, seq = 0, session_id = tostring(os.time()) .. "-" .. string.format("%.6f", os.clock()), last_remote_seq = -1, last_remote_at = 0,
     remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
@@ -192,7 +192,7 @@ local function install_door_sync()
             if not pos then return end
             NET.door_event_seq = NET.door_event_seq + 1
             NET.door_events[#NET.door_events + 1] = {
-                id = tostring(NET.local_role) .. ":" .. tostring(NET.door_event_seq), key = key, name = name,
+                id = tostring(NET.local_role) .. ":" .. NET.session_id .. ":" .. tostring(NET.door_event_seq), key = key, name = name,
                 x = pos.x, y = pos.y, z = pos.z
             }
             while #NET.door_events > 8 do table.remove(NET.door_events, 1) end
@@ -314,7 +314,7 @@ local function install_item_sync(api)
             local guid = guid_text(save and safe(function() return save:get_field("ItemPositionGuid") end))
             NET.item_event_seq = NET.item_event_seq + 1
             NET.item_events[#NET.item_events + 1] = {
-                id = tostring(NET.local_role) .. ":" .. tostring(NET.item_event_seq),
+                id = tostring(NET.local_role) .. ":" .. NET.session_id .. ":" .. tostring(NET.item_event_seq),
                 guid = guid, name = name, x = pos.x, y = pos.y, z = pos.z
             }
             while #NET.item_events > 12 do table.remove(NET.item_events, 1) end
