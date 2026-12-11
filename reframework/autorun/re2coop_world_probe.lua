@@ -101,7 +101,24 @@ local function runtime_dump()
         add(string.format("ActiveEnemy[%d] guid=%s name=%s live=%s hp=%s", i, guid_text(id), tostring(name),
             tostring(ctrl and safe(function() return ctrl:call("get_IsLive") end)), tostring(hp)))
     end
-    add("SetItem components=" .. tostring(scene_component_count("app.ropeway.gimmick.action.SetItem")))
+    local scene = safe(function()
+        return sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
+            sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+    end)
+    local item_type = "app.ropeway.gimmick.action.SetItem"
+    local items = scene and safe(function() return scene:call("findComponents(System.Type)", sdk.typeof(item_type)) end)
+    local item_count = items and (safe(function() return items:call("get_Count") end) or -1) or -1
+    add("SetItem components=" .. tostring(item_count))
+    for i = 0, math.min(item_count - 1, 11) do
+        local item = safe(function() return items:call("get_Item", i) end)
+        local go = item and safe(function() return item:call("get_GameObject") end)
+        local name = go and safe(function() return go:call("get_Name") end)
+        local pos = item and safe(function() return item:call("get_Position") end)
+        local save = item and safe(function() return item:call("get_SaveData") end)
+        local guid = save and safe(function() return save:get_field("ItemPositionGuid") end)
+        add(string.format("Item[%d] name=%s pos=%s guid=%s", i, tostring(name),
+            pos and string.format("%.2f,%.2f,%.2f", pos.x, pos.y, pos.z) or "nil", guid_text(guid)))
+    end
     add("Door components=" .. tostring(scene_component_count("app.ropeway.gimmick.action.GimmickDoorBase")))
 end
 
@@ -117,6 +134,12 @@ local function run()
         "app.ropeway.enemy.savedata.EmSaveData",
         "app.ropeway.HitPointController",
         "app.ropeway.gimmick.action.SetItem",
+        "app.ropeway.item.ItemPositions",
+        "app.ropeway.gimmick.action.SetItem.SetItemSaveData",
+        "app.ropeway.gamemastering.ItemManager.SetItems",
+        "app.ropeway.gimmick.action.GimmickBody",
+        "app.ropeway.gimmick.action.GimmickAction",
+        "app.ropeway.gimmick.action.GimmickDoorBase.DoorSaveData",
         "app.ropeway.gimmick.action.TriggerKey",
         "app.ropeway.gimmick.action.GimmickDoorBase",
         "app.ropeway.survivor.Inventory",
