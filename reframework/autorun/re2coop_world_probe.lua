@@ -92,14 +92,19 @@ local function runtime_dump()
     for i = 0, math.min(count - 1, 11) do
         local ctrl = safe(function() return enemies:call("get_Item", i) end)
         local go = ctrl and safe(function() return ctrl:call("get_GameObject") end)
-        local hp = ctrl and safe(function()
-            local h = ctrl:get_field("<HitPoint>k__BackingField")
-            return h and h:call("get_CurrentHitPoint")
-        end)
+        local point = ctrl and safe(function() return ctrl:get_field("<HitPoint>k__BackingField") end)
+        local hp = point and safe(function() return point:call("get_CurrentHitPoint") end)
+        local default_hp = point and safe(function() return point:call("get_DefaultHitPoint") end)
+        local dead = point and safe(function() return point:call("get_IsDead") end)
         local id = ctrl and safe(function() return ctrl:get_field("<ContextGUID>k__BackingField") end)
         local name = go and safe(function() return go:call("get_Name") end)
-        add(string.format("ActiveEnemy[%d] guid=%s name=%s live=%s hp=%s", i, guid_text(id), tostring(name),
-            tostring(ctrl and safe(function() return ctrl:call("get_IsLive") end)), tostring(hp)))
+        add(string.format("ActiveEnemy[%d] guid=%s name=%s kind=%s inherit=%s live=%s active=%s hp=%s/%s dead=%s",
+            i, guid_text(id), tostring(name),
+            tostring(ctrl and safe(function() return ctrl:call("get_KindID") end)),
+            tostring(ctrl and safe(function() return ctrl:call("get_InheritID") end)),
+            tostring(ctrl and safe(function() return ctrl:call("get_IsLive") end)),
+            tostring(ctrl and safe(function() return ctrl:call("get_IsActiveEnemy") end)),
+            tostring(hp), tostring(default_hp), tostring(dead)))
     end
     local scene = safe(function()
         return sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
