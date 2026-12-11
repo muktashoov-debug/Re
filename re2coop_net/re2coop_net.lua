@@ -239,7 +239,9 @@ local function apply_remote_doors(api, packet)
     for _, event in ipairs(packet.doors) do
         local id = tostring(event.id or "")
         if id ~= "" and not NET.seen_door_events[id] then
-            local door = (event.key and event.key ~= "" and NET.door_list[event.key]) or NET.door_list[event.name]
+            local door
+            if event.key and event.key ~= "" then door = NET.door_list[event.key]
+            else door = NET.door_list[event.name] end
             if door then
                 local remote_pos = Vector3f.new(event.x or 0, event.y or 0, event.z or 0)
                 local side = safe(function() return door:call("calcSide", remote_pos) end) or 0
