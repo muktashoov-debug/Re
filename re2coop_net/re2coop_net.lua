@@ -228,8 +228,8 @@ local function update_local_enemies()
     NET.local_enemies = snapshot
 end
 
-local function apply_remote_enemies(packet)
-    if type(packet.enemies) ~= "table" then return end
+local function apply_remote_enemies(packet, local_room)
+    if type(packet.enemies) ~= "table" or tostring(packet.room or "") ~= tostring(local_room or "") then return end
     NET.remote_enemy_count = #packet.enemies
     NET.enemy_hp_applied = 0
     local manager = safe(function() return sdk.get_managed_singleton("app.ropeway.EnemyManager") end)
@@ -245,9 +245,9 @@ local function apply_remote_enemies(packet)
     end)
     for _, remote in ipairs(packet.enemies) do
         if type(remote) == "table" and type(remote.id) == "string" and remote.id ~= ""
-            and remote.live == true and remote.active == true and remote.dead ~= true
-            and remote.no_damage ~= true and type(remote.hp) == "number"
-            and type(remote.default_hp) == "number" and remote.hp > 0
+            and remote.live == true and remote.active == true and remote.dead == false
+            and remote.no_damage == false and math.type(remote.hp) == "integer"
+            and math.type(remote.default_hp) == "integer" and remote.hp > 0
             and remote.hp <= remote.default_hp then
             local ctrl = local_map[remote.id]
             if ctrl then
@@ -257,7 +257,7 @@ local function apply_remote_enemies(packet)
                         or ctrl:call("get_KindID") ~= remote.kind
                         or ctrl:call("get_InheritID") ~= remote.inherit then return end
                     local point = ctrl:get_field("<HitPoint>k__BackingField")
-                    if not point or point:call("get_IsDead") == true
+                    if not point or point:call("get_IsDead") ~= false
                         or point:call("get_DefaultHitPoint") ~= remote.default_hp then return end
                     local current = point:call("get_CurrentHitPoint")
                     if type(current) == "number" and current > remote.hp and current <= remote.default_hp then
@@ -687,7 +687,7 @@ local function tick()
             apply_remote_doors(api, incoming)
             apply_remote_items(incoming)
             apply_remote_inventory(api, incoming)
-            apply_remote_enemies(incoming)
+            apply_remote_enemies(incoming, local_room)
         end
     end
 
