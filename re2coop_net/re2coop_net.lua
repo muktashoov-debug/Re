@@ -176,6 +176,9 @@ local function install_door_sync(api)
             local name = go and go:call("get_Name")
             if type(name) ~= "string" or name == "" then return end
             local key = replicated_door_key(door, name)
+            local side_arg = method_name == "setPeeked" and args[4] or args[3]
+            local side = side_arg and sdk.to_int64(side_arg) or -1
+            if side ~= 0 and side ~= 1 then side = -1 end
             local center = door:call("get_Center")
             local p1 = api.p1_go()
             local hunk = api.st.hunk
@@ -192,7 +195,7 @@ local function install_door_sync(api)
             if not pos then return end
             NET.door_event_seq = NET.door_event_seq + 1
             NET.door_events[#NET.door_events + 1] = {
-                id = tostring(NET.local_role) .. ":" .. NET.session_id .. ":" .. tostring(NET.door_event_seq), key = key, name = name,
+                id = tostring(NET.local_role) .. ":" .. NET.session_id .. ":" .. tostring(NET.door_event_seq), key = key, name = name, side = side,
                 x = pos.x, y = pos.y, z = pos.z
             }
             while #NET.door_events > 8 do table.remove(NET.door_events, 1) end
@@ -244,7 +247,10 @@ local function apply_remote_doors(api, packet)
             else door = NET.door_list[event.name] end
             if door then
                 local remote_pos = Vector3f.new(event.x or 0, event.y or 0, event.z or 0)
-                local side = safe(function() return door:call("calcSide", remote_pos) end) or 0
+                local side = tonumber(event.side)
+                if side ~= 0 and side ~= 1 then
+                    side = safe(function() return door:call("calcSide", remote_pos) end) or 0
+                end
                 side = side == 1 and 1 or 0
                 NET.applying_remote_door = true
                 local ok = pcall(function()
