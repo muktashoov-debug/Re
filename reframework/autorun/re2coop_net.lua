@@ -205,7 +205,7 @@ local function update_local_enemies()
         local list = manager and manager:call("get_ActiveEnemyList")
         local count = list and list:call("get_Count") or 0
         local seen = {}
-        for i = 0, math.min(count - 1, 31) do
+        for i = 0, math.min(count - 1, 23) do
             local ctrl = list:call("get_Item", i)
             local id = ctrl and enemy_guid_text(ctrl:get_field("<ContextGUID>k__BackingField"))
             local point = ctrl and ctrl:get_field("<HitPoint>k__BackingField")
@@ -214,15 +214,17 @@ local function update_local_enemies()
                 seen[id] = true
                 local hp = safe(function() return point:call("get_CurrentHitPoint") end)
                 local default_hp = safe(function() return point:call("get_DefaultHitPoint") end)
-                if type(hp) == "number" and type(default_hp) == "number" and default_hp > 0 then
+                local live = safe(function() return ctrl:call("get_IsLive") end) == true
+                local active = safe(function() return ctrl:call("get_IsActiveEnemy") end) == true
+                local dead = safe(function() return point:call("get_IsDead") end) == true
+                local no_damage = safe(function() return ctrl:call("get_NoDamage") end) == true
+                if type(hp) == "number" and type(default_hp) == "number" and default_hp > 0
+                    and hp > 0 and hp <= default_hp and live and active and not dead and not no_damage then
                     snapshot[#snapshot + 1] = {
                         id = id, kind = story_int(safe(function() return ctrl:call("get_KindID") end)),
                         inherit = story_int(safe(function() return ctrl:call("get_InheritID") end)),
-                        hp = hp, default_hp = default_hp,
-                        live = safe(function() return ctrl:call("get_IsLive") end) == true,
-                        active = safe(function() return ctrl:call("get_IsActiveEnemy") end) == true,
-                        dead = safe(function() return point:call("get_IsDead") end) == true,
-                        no_damage = safe(function() return ctrl:call("get_NoDamage") end) == true
+                        hp = hp, default_hp = default_hp, live = true, active = true,
+                        dead = false, no_damage = false
                     }
                 end
             end
