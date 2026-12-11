@@ -171,6 +171,8 @@ local function update_local_story()
             NET.seen_door_events, NET.seen_item_events = {}, {}
             NET.local_inventory, NET.local_inventory_sig = nil, ""
             NET.last_inventory_capture_frame = -1
+            NET.local_enemies, NET.last_enemy_capture_frame = {}, -1
+            NET.remote_enemy_count, NET.enemy_hp_applied = 0, 0
             NET.remote_inventory_sig, NET.remote_story, NET.remote_story_sig = "", nil, ""
             NET.remote = nil
         end
