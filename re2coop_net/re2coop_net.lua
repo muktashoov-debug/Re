@@ -162,7 +162,7 @@ local function replicated_door_key(door, name)
     return ""
 end
 
-local function install_door_sync()
+local function install_door_sync(api)
     if NET.door_hooked then return end
     local td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickDoorBase")
     if not td then return end
@@ -400,7 +400,7 @@ local function tick()
     if not st.hunk then NET.note = "Spawning remote HUNK..."; return end
 
     install_remote_input(api)
-    install_door_sync()
+    install_door_sync(api)
     install_item_sync(api)
     if not st.p2_src or st.p2_src.uid ~= "re2net" then
         st.p2_src = { kind = "kbm", uid = "re2net", name = "Network player" }
