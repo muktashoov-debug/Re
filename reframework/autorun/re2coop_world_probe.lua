@@ -135,10 +135,10 @@ local function runtime_dump()
             add("Timeline." .. method .. "=" .. tostring(safe(function() return timeline:call(method) end)))
         end
         local contents = safe(function() return timeline:call("get_ActivateContentsList") end)
-        local n = contents and (safe(function() return contents:call("get_Length") end) or 0) or 0
+        local n = contents and (safe(function() return contents:get_size() end) or 0) or 0
         add("Timeline active contents=" .. tostring(n))
         for i = 0, math.min(n - 1, 7) do
-            local entry = safe(function() return contents:call("GetValue", i) end)
+            local entry = safe(function() return contents:get_element(i) end)
             if entry then
                 add(string.format("Timeline[%d] event=%s state=%s order=%s",
                     i, tostring(safe(function() return entry:call("get_EventID") end)),
