@@ -162,11 +162,24 @@ local function install_door_sync()
             local go = door:call("get_GameObject")
             local name = go and go:call("get_Name")
             if type(name) ~= "string" or name == "" then return end
-            local pos = door:call("get_Center")
+            local center = door:call("get_Center")
+            local p1 = api.p1_go()
+            local hunk = api.st.hunk
+            local function player_pos(go)
+                return go and safe(function() return go:call("get_Transform"):call("get_Position") end)
+            end
+            local a, b = player_pos(p1), player_pos(hunk)
+            local function dist2(p)
+                if not p or not center then return math.huge end
+                local dx, dy, dz = p.x - center.x, p.y - center.y, p.z - center.z
+                return dx * dx + dy * dy + dz * dz
+            end
+            local pos = dist2(a) <= dist2(b) and a or b
+            if not pos then return end
             NET.door_event_seq = NET.door_event_seq + 1
             NET.door_events[#NET.door_events + 1] = {
                 id = tostring(NET.local_role) .. ":" .. tostring(NET.door_event_seq), name = name,
-                x = pos and pos.x or 0, y = pos and pos.y or 0, z = pos and pos.z or 0
+                x = pos.x, y = pos.y, z = pos.z
             }
             while #NET.door_events > 8 do table.remove(NET.door_events, 1) end
         end)
