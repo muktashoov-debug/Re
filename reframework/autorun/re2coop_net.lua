@@ -2,7 +2,7 @@
 -- Requires re2coop_main.lua and the native re2coop_net.dll transport.
 
 local NET = { frame = 0, seq = 0, session_id = tostring(os.time()) .. "-" .. string.format("%.6f", os.clock()), last_remote_seq = -1, last_remote_at = 0,
-    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "", last_hunk_addr = nil, local_story = nil, local_story_sig = "", remote_story = nil, remote_story_sig = "", last_story_capture_frame = -1, local_save_guid = "", remote_save_guid = "" }
+    remote = nil, installed = false, mouse_x = 0, mouse_y = 0, sticks = {}, button_states = {}, note = "Waiting for RE2 Co-op HUNK...", door_events = {}, door_event_seq = 0, seen_door_events = {}, door_hooked = false, door_list = {}, door_refresh_frame = -1, local_role = "peer", applying_remote_door = false, item_events = {}, item_event_seq = 0, seen_item_events = {}, item_hooked = false, item_list = {}, item_refresh_frame = -1, applying_remote_item = false, local_inventory = nil, local_inventory_sig = "", last_inventory_capture_frame = -1, remote_inventory_sig = "", last_hunk_addr = nil, local_story = nil, local_story_sig = "", remote_story = nil, remote_story_sig = "", last_story_capture_frame = -1, local_save_guid = "", remote_save_guid = "", local_enemies = {}, last_enemy_capture_frame = -1, enemy_hp_applied = 0, remote_enemy_count = 0 }
 
 local CONFIG, OUT, IN, STATUS = "re2coop_net_config.ini", "re2coop_net_out.json",
     "re2coop_net_in.json", "re2coop_net_status.txt"
@@ -175,9 +175,107 @@ local function update_local_story()
     end
 end
 
+local function enemy_guid_text(value)
+    if not value then return "" end
+    local a = safe(function() return value:get_field("mData1") end)
+    local b = safe(function() return value:get_field("mData2") end)
+    local d = safe(function() return value:get_field("mData3") end)
+    if type(a) ~= "number" or type(b) ~= "number" or type(d) ~= "number" then return "" end
+    local bytes = {}
+    for i = 0, 7 do
+        local v = safe(function() return value:get_field("mData4_" .. i) end)
+        if type(v) ~= "number" then return "" end
+        bytes[#bytes + 1] = v
+    end
+    if a == 0 and b == 0 and d == 0 then
+        local zero = true
+        for _, byte in ipairs(bytes) do if byte ~= 0 then zero = false; break end end
+        if zero then return "" end
+    end
+    return string.format("%08x-%04x-%04x-%02x%02x-%02x%02x-%02x%02x%02x%02x",
+        a, b, d, bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8])
+end
+
+local function update_local_enemies()
+    if NET.frame - NET.last_enemy_capture_frame < 15 then return end
+    NET.last_enemy_capture_frame = NET.frame
+    local snapshot = {}
+    pcall(function()
+        local manager = sdk.get_managed_singleton("app.ropeway.EnemyManager")
+        local list = manager and manager:call("get_ActiveEnemyList")
+        local count = list and list:call("get_Count") or 0
+        for i = 0, math.min(count - 1, 31) do
+            local ctrl = list:call("get_Item", i)
+            local id = ctrl and enemy_guid_text(ctrl:get_field("<ContextGUID>k__BackingField"))
+            local point = ctrl and ctrl:get_field("<HitPoint>k__BackingField")
+            if id ~= "" and point then
+                local hp = safe(function() return point:call("get_CurrentHitPoint") end)
+                local default_hp = safe(function() return point:call("get_DefaultHitPoint") end)
+                if type(hp) == "number" and type(default_hp) == "number" and default_hp > 0 then
+                    snapshot[#snapshot + 1] = {
+                        id = id, kind = story_int(safe(function() return ctrl:call("get_KindID") end)),
+                        inherit = story_int(safe(function() return ctrl:call("get_InheritID") end)),
+                        hp = hp, default_hp = default_hp,
+                        live = safe(function() return ctrl:call("get_IsLive") end) == true,
+                        active = safe(function() return ctrl:call("get_IsActiveEnemy") end) == true,
+                        dead = safe(function() return point:call("get_IsDead") end) == true,
+                        no_damage = safe(function() return ctrl:call("get_NoDamage") end) == true
+                    }
+                end
+            end
+        end
+    end)
+    NET.local_enemies = snapshot
+end
+
+local function apply_remote_enemies(packet, local_room)
+    if type(packet.enemies) ~= "table" or tostring(packet.room or "") ~= tostring(local_room or "") then return end
+    NET.remote_enemy_count = #packet.enemies
+    NET.enemy_hp_applied = 0
+    local manager = safe(function() return sdk.get_managed_singleton("app.ropeway.EnemyManager") end)
+    local list = manager and safe(function() return manager:call("get_ActiveEnemyList") end)
+    if not list then return end
+    local local_map = {}
+    pcall(function()
+        for i = 0, list:call("get_Count") - 1 do
+            local ctrl = list:call("get_Item", i)
+            local id = ctrl and enemy_guid_text(ctrl:get_field("<ContextGUID>k__BackingField"))
+            if id ~= "" and not local_map[id] then local_map[id] = ctrl end
+        end
+    end)
+    for _, remote in ipairs(packet.enemies) do
+        if type(remote) == "table" and type(remote.id) == "string" and remote.id ~= ""
+            and remote.live == true and remote.active == true and remote.dead == false
+            and remote.no_damage == false and math.type(remote.hp) == "integer"
+            and math.type(remote.default_hp) == "integer" and remote.hp > 0
+            and remote.hp <= remote.default_hp then
+            local ctrl = local_map[remote.id]
+            if ctrl then
+                pcall(function()
+                    if ctrl:call("get_IsLive") ~= true or ctrl:call("get_IsActiveEnemy") ~= true
+                        or ctrl:call("get_NoDamage") == true
+                        or ctrl:call("get_KindID") ~= remote.kind
+                        or ctrl:call("get_InheritID") ~= remote.inherit then return end
+                    local point = ctrl:get_field("<HitPoint>k__BackingField")
+                    if not point or point:call("get_IsDead") ~= false
+                        or point:call("get_DefaultHitPoint") ~= remote.default_hp then return end
+                    local current = point:call("get_CurrentHitPoint")
+                    if type(current) == "number" and current > remote.hp and current <= remote.default_hp then
+                        point:call("set_CurrentHitPoint(System.Int32)", remote.hp)
+                        if point:call("get_CurrentHitPoint") == remote.hp then
+                            NET.enemy_hp_applied = NET.enemy_hp_applied + 1
+                        end
+                    end
+                end)
+            end
+        end
+    end
+end
+
 local function local_packet(api)
     update_local_inventory(api)
     update_local_story()
+    update_local_enemies()
     local st = api.st
     local input = sdk.get_managed_singleton("app.ropeway.InputSystem")
     local unit = input and safe(function() return input:call("getActiveUserInputUnit") end)
@@ -203,7 +301,7 @@ local function local_packet(api)
     return { seq = NET.seq, room = room, buttons = buttons, lx = lx, ly = ly, rx = rx, ry = ry,
         px = pos and pos.x or 0, py = pos and pos.y or 0, pz = pos and pos.z or 0,
         qw = rot and rot.w or 1, qx = rot and rot.x or 0, qy = rot and rot.y or 0, qz = rot and rot.z or 0,
-        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events, items = NET.item_events, inventory = NET.local_inventory, story = NET.local_story }
+        mx = NET.mouse_x, my = NET.mouse_y, doors = NET.door_events, items = NET.item_events, inventory = NET.local_inventory, story = NET.local_story, enemies = NET.local_enemies }
 end
 
 local function neutral_fill(V)
@@ -589,6 +687,7 @@ local function tick()
             apply_remote_doors(api, incoming)
             apply_remote_items(incoming)
             apply_remote_inventory(api, incoming)
+            apply_remote_enemies(incoming, local_room)
         end
     end
 
@@ -674,5 +773,6 @@ re.on_draw_ui(function()
         story_status = NET.local_story_sig == NET.remote_story_sig and "matched" or "different"
     end
     imgui.text("Story observation: " .. story_status)
+    imgui.text("Enemy HP: local=" .. tostring(#NET.local_enemies) .. " remote=" .. tostring(NET.remote_enemy_count) .. " reconciled=" .. tostring(NET.enemy_hp_applied))
     imgui.tree_pop()
 end)
