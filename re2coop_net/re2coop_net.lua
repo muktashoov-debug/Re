@@ -150,20 +150,21 @@ end
 
 -- Door replication milestone: observe native door-open calls, then replay them by
 -- stable scene GameObject name on the peer. This does not alter local door behavior.
+local door_body_td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickBody")
+local door_folder_method = door_body_td and safe(function() return door_body_td:get_method("get_FolderHash") end)
+local door_map_field = door_body_td and safe(function() return door_body_td:get_field("AssignMapID") end)
+local function replicated_door_key(door, name)
+    local map = door_map_field and safe(function() return door_map_field:get_data(door) end)
+    local folder = door_folder_method and safe(function() return door_folder_method:call(door) end)
+    if type(map) == "number" and type(folder) == "number" then
+        return string.format("%08x:%08x:%s", map, folder, name)
+    end
+    return ""
+end
+
 local function install_door_sync()
     if NET.door_hooked then return end
     local td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickDoorBase")
-    local body_td = safe(sdk.find_type_definition, "app.ropeway.gimmick.action.GimmickBody")
-    local folder_method = body_td and safe(function() return body_td:get_method("get_FolderHash") end)
-    local map_field = body_td and safe(function() return body_td:get_field("AssignMapID") end)
-    local function door_key(door, name)
-        local map = map_field and safe(function() return map_field:get_data(door) end)
-        local folder = folder_method and safe(function() return folder_method:call(door) end)
-        if type(map) == "number" and type(folder) == "number" then
-            return string.format("%08x:%08x:%s", map, folder, name)
-        end
-        return ""
-    end
     if not td then return end
     local function capture(args, method_name)
         pcall(function()
@@ -174,7 +175,7 @@ local function install_door_sync()
             local go = door:call("get_GameObject")
             local name = go and go:call("get_Name")
             if type(name) ~= "string" or name == "" then return end
-            local key = door_key(door, name)
+            local key = replicated_door_key(door, name)
             local center = door:call("get_Center")
             local p1 = api.p1_go()
             local hunk = api.st.hunk
@@ -224,7 +225,7 @@ local function apply_remote_doors(api, packet)
                 local go = d:call("get_GameObject")
                 local name = go and go:call("get_Name")
                 if type(name) == "string" and name ~= "" then
-                    local key = door_key(d, name)
+                    local key = replicated_door_key(d, name)
                     if key ~= "" then
                         if not NET.door_list[key] then NET.door_list[key] = d:add_ref() end
                         if not NET.door_list[name] then NET.door_list[name] = d:add_ref() end
